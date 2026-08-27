@@ -1,24 +1,35 @@
-# FinFortress — AI assistant context
+# FinFortress AI assistant context
 
 ## What this project is
 
-Polish personal finance RAG assistant. Answers Polish taxes, mortgages, ETFs, IKE/IKZE, gov bonds — indexed Polish sources, not LLM training data.
+FinFortress is a RAG assistant for Polish personal finance.
+It answers questions about Polish taxes, mortgages, ETFs, IKE/IKZE, and government bonds.
+The assistant uses indexed Polish sources instead of general LLM training data.
 
-Core: **self-correcting agentic loop** (LangGraph). Post-retrieval: grader scores chunks relevance + temporal mismatches. Low-confidence → rewrite + re-retrieval. Max 2 rewrites, then fallback.
+The core is a self-correcting agent loop built with LangGraph.
+After retrieval, a grader scores chunk relevance and date mismatches.
+A low score causes a query rewrite and another retrieval cycle.
+The graph allows two rewrites, then uses fallback.
 
-User profile (`data/user_profile.md`) injected every prompt — answers in user financial context, no repeat per message.
+The application reads the financial profile from `data/user_profile.md`.
+It adds the profile to each prompt.
+The profile gives each answer financial context.
+The user provides the profile once.
 
 ## LLM stack
 
-Default: **oMLX local** (Apple Silicon). OpenAI alt — same code, swap env vars.
+The default stack uses local oMLX models on Apple Silicon.
+The cloud option uses OpenAI models with the same code.
+Environment variables select the cloud option.
 
 | Role | Default model | OpenAI alternative |
 |---|---|---|
 | Generator | `gemma-4-26B-A4B-it-OptiQ-4bit` via oMLX | `gpt-4o` |
 | Grader | `gemma-4-E4B-it-MLX-4bit` via oMLX | `gpt-4o-mini` |
-| Embeddings | `intfloat/multilingual-e5-large` (local, always) | — |
+| Embeddings | `intfloat/multilingual-e5-large` (local, always) | None |
 
-See `docs/local-llm-setup.md` — oMLX setup + model tiers by RAM.
+Setup details are in `docs/local-llm-setup.md`.
+The document describes oMLX setup and model tiers by RAM.
 
 ## Project structure (actual files)
 
@@ -106,9 +117,10 @@ finfortress/
     └── assets/agent_graph.png # LangGraph diagram (regenerate: just graph)
 ```
 
-## Running locally
+## Local operation
 
-Use `just` for all commands. Run `just` to list.
+Use `just` for all commands.
+Enter `just` to list the available commands.
 
 ```bash
 just install              # uv sync
@@ -130,16 +142,23 @@ just graph                # generate + open agent graph diagram
 
 ## User profile
 
-`data/user_profile.md` — free-text markdown. User writes financial situation. No schema, no required fields. Loaded once at startup, injected verbatim every prompt.
+The profile is a free-text Markdown file.
+The user writes the financial situation in this file.
+The file has no schema or required fields.
+The application loads the file at startup.
+The application adds the file content to each prompt.
 
 ```bash
 cp data/user_profile.example.md data/user_profile.md
 # write your situation, restart app
 ```
 
-Gitignored. Streamlit sidebar shows profile summary.
+The file is in `.gitignore`.
+The Streamlit sidebar shows a profile summary.
 
 ## Knowledge base (current state)
+
+The current knowledge base has these counts:
 
 ```
 inwestomat.eu      334 docs   26,579 chunks   (ETF, IKE/IKZE, Belka, pasywne)
@@ -150,18 +169,30 @@ www.infakt.pl       ~5,922 chunks             (JDG, podatki, faktury)
 TOTAL             ~71,939 chunks (lemmatized sparse vectors, 2026-06)
 ```
 
-Missing: podatki.gov.pl, KNF, obligacjeskarbowe.pl, NBP reports, UOKiK, BGK.
+The application does not index these sources:
+
+- `podatki.gov.pl`
+- `KNF`
+- `obligacjeskarbowe.pl`
+- NBP reports
+- `UOKiK`
+- `BGK`
 
 ## Key design decisions
 
-- **multilingual-e5-large**: ada-002 degrades Polish financial vocab. e5-large: local, free, understands Polish. MUST add `query:`/`passage:` prefixes — E5Embeddings wrapper handles this.
-- **Hybrid retrieval (dense + sparse, RRF)**: dense finds synonyms, sparse (Qdrant native, Modifier.IDF) finds exact codes (COI0325, WIRON 3M). RRF merges, no score calibration. Sparse 40%, dense 60%. Text tokenized with `simplemma` Polish lemmatization (`kredytu`→`kredyt`) + regex split for punctuation stripping (`WIBOR,`→`wibor`); tokens hashed via `zlib.crc32` — no vocab file needed. After tokenizer changes: `just reindex-sparse`.
-- **Cross-encoder rerank (12→6) before grading**: bi-encoder dense + sparse score query and chunk independently, so high surface similarity ≠ actually answers the question. `bge-reranker-v2-m3` reads each (question, chunk) pair jointly for a sharper signal. Retrieve over-fetches 12, reranker forwards top 6 to the grader so its 6 LLM calls land on the best chunks. Loaded once at startup, runs local CPU/MPS (~100-200ms/12 pairs), raw logits for sort only (no threshold). `RERANK_ENABLED=false` bypasses (trim-only) for A/B benchmarking.
-- **Grading threshold 0.6**: below → chunks insufficient → rewrite.
-- **Max 2 rewrites**: prevents infinite loops. After 2 fails: avg_grade ≥ threshold → low-confidence; else → fallback.
-- **Grader = small model**: grader fires 6× per query. 32B = 5-10× costlier. 7B sufficient for binary relevance.
-- **Never index rate data**: WIBOR/WIRON/bond rates change daily. Always fetch live. Indexing creates stale data grader catches.
-- **Free-text profile over Pydantic schema**: LLM understands natural language better than structs. No schema maintenance, no enums, user can add nuance freely.
+The project uses these design decisions:
+
+- **`multilingual-e5-large`**: The project uses `multilingual-e5-large` for embeddings. The `ada-002` model performs worse with Polish financial terms. The local E5 model is free and understands Polish. The `E5Embeddings` wrapper adds `query:` and `passage:` prefixes.
+- **Hybrid retrieval (dense + sparse, RRF)**: The retriever uses dense and sparse search with RRF. Dense search finds synonyms. Sparse search finds exact codes such as `COI0325` and `WIRON 3M`. Qdrant provides the sparse vectors with `Modifier.IDF`. RRF combines the results without score calibration.
+- **Hybrid retrieval weights**: Sparse search has a 40% weight. Dense search has a 60% weight.
+- **Hybrid retrieval tokenizer**: `simplemma` lemmatizes Polish text. A regular expression removes punctuation. `zlib.crc32` hashes the tokens. The system does not need a vocabulary file. A tokenizer change requires `just reindex-sparse`.
+- **Cross-encoder rerank (12 to 6) before grading**: The `bge-reranker-v2-m3` cross-encoder reads each question and chunk together. The retriever gets 12 chunks. The reranker sends the six best chunks to the grader. The grader makes six LLM calls. The application loads the model once at startup. The model operates on local CPU or MPS.
+- **Cross-encoder timing and mode**: Each pass takes about 100-200 ms for 12 pairs. Raw logits determine the order. The model does not use a threshold. With `RERANK_ENABLED=false`, the application bypasses reranking and keeps the top chunks. This option supports A/B benchmarking.
+- **Grading threshold 0.6**: The grading threshold is 0.6. A lower average means that the chunks do not provide enough information. The graph then rewrites the query.
+- **Maximum of two rewrites**: The graph allows two rewrites. After the second low-grade attempt and a threshold-level `avg_grade`, the graph returns low confidence. After the second low-grade attempt and a lower average, the graph returns fallback.
+- **Small grader model**: A small model performs grading. The grader makes six calls per query. A 32B model costs 5-10 times more. A 7B model is sufficient for binary relevance.
+- **Live rate data**: The application never indexes rate data. WIBOR, WIRON, and bond rates change each day. The tools fetch these values live. The grader detects stale indexed data.
+- **Free-text profile**: The project uses a free-text profile instead of a Pydantic schema. An LLM understands natural language better than fixed structures. The profile has no schema maintenance or fixed list of values. The user can add more detail to the profile.
 
 ## AgentState
 
@@ -184,27 +215,29 @@ class AgentState(TypedDict):
     give_up:         bool
 ```
 
-## What NOT to do
+## Do not do these things
 
-- No commit `.env`, `data/user_profile.md`, `data/my_sources/`, `qdrant_data/`, `data/raw/` — see `.gitignore`
-- No embed full articles as single vectors — chunk first (512 tokens, 64 overlap)
-- No English-only embeddings — Polish vocab degrades badly
-- No index NBP/obligacje rates — always fetch live
-- No skip grading — retrieval alone unreliable for financial Q&A
-- No answer "advice" queries without disclaimer
+Follow these rules:
 
-## Open GitHub issues (next steps)
+- Do not commit `.env`, `data/user_profile.md`, `data/my_sources/`, `qdrant_data/`, or `data/raw/`. Read `.gitignore` for the full list.
+- Do not embed a full article as one vector. Split the article into chunks of 512 tokens with 64-token overlap.
+- Do not use English-only embeddings. Polish vocabulary performs worse with them.
+- Do not index NBP or obligacje rates. Fetch these rates live.
+- Do not skip grading. Retrieval alone is not reliable for financial questions.
+- Do not answer an advice query without a disclaimer.
+
+## Open GitHub issues
 
 | # | Title | Priority |
 |---|---|---|
-| #4 | feat: strategy session mode | Medium — depends on memory + calculators |
-| #5 | chore: index remaining gov sources | Medium — podatki.gov.pl, KNF, etc. |
-| #12 | feat: ingestion sidecar files | Low — incremental updates + OCR quality |
-| #13 | feat(calculator): BK2% overpayment formula | High — window opens after 3yr lock-in |
-| #14 | feat(calculator): retirement accumulation projector | Medium — FIRE / IKE value at retirement |
+| #4 | feat: strategy session mode | Medium - depends on memory + calculators |
+| #5 | chore: index remaining gov sources | Medium - podatki.gov.pl, KNF, and more |
+| #12 | feat: ingestion sidecar files | Low - incremental updates + OCR quality |
+| #13 | feat(calculator): BK2% overpayment formula | High - window opens after 3yr lock-in |
+| #14 | feat(calculator): retirement accumulation projector | Medium - FIRE / IKE value at retirement |
 | #15 | feat(calculator): cash allocation comparison tool | **in progress** |
-| #16 | feat(calculator): rental yield vs sell (BK2% apartment) | Low — multi-year planning |
+| #16 | feat(calculator): rental yield vs sell (BK2% apartment) | Low - multi-year planning |
 | #18 | chore: add sources (kredyt budowlany, najem, bond rolling) | Medium |
-| #31 | feat(tools): Polish inflation tool (Eurostat HICP API) | Medium — monthly CPI trend |
+| #31 | feat(tools): Polish inflation tool (Eurostat HICP API) | Medium - monthly CPI trend |
 
-Repo: https://github.com/preludium/finfortress
+Repository: https://github.com/preludium/finfortress

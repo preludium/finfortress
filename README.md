@@ -1,18 +1,31 @@
 # FinFortress
 
-A self-correcting RAG assistant for Polish personal finance — grounded in indexed Polish sources, not generic LLM knowledge.
+FinFortress is a self-correcting RAG assistant for Polish personal finance.
+It uses indexed Polish sources instead of general LLM knowledge.
 
 ---
 
 ## The problem
 
-Generic LLMs handle Polish financial questions poorly. They have no reliable knowledge of current IKE/IKZE contribution limits, WIBOR/WIRON rates, Belka tax rules, or BGK housing programmes — and they hallucinate specifics confidently. The problem is structural: this information is Poland-specific, changes yearly, and is underrepresented in LLM training data.
+Generic LLMs give unreliable answers to Polish financial questions.
+They do not have reliable data for current IKE/IKZE contribution limits, WIBOR/WIRON rates, Belka tax rules, or BGK housing programs.
+They can give specific answers that are not correct.
+This information is Poland-specific.
+It changes each year.
+LLM training data contains little of this information.
 
-FinFortress solves it by retrieval: answers are built from indexed authoritative Polish sources (KNF, NBP, podatki.gov.pl, inwestomat.eu, marciniwuc.com) and verified for relevance before generation. A grader LLM scores each retrieved chunk and triggers a query rewrite if quality is low. Current rates are never indexed — they're fetched live at query time.
+FinFortress builds answers from indexed Polish sources.
+The source list includes KNF, NBP, podatki.gov.pl, inwestomat.eu, and marciniwuc.com.
+A grader LLM scores each retrieved chunk for relevance.
+A low score triggers a query rewrite.
+
+The system retrieves data again with the rewritten query.
+The system fetches current rates for each query.
+The system never indexes current rates.
 
 ---
 
-## How it works
+## System operation
 
 ```
 Question
@@ -51,60 +64,69 @@ Question
       source suggestions                          confidence + disclaimer
 ```
 
-The graph is implemented with LangGraph. See [`docs/architecture.md`](docs/architecture.md) for full design rationale.
+The graph uses LangGraph.
+The design decisions and reasons are in [`docs/architecture.md`](docs/architecture.md).
 
 ---
 
 ## Stack
 
-| Layer | Default (local) | Alternative (cloud) |
-|---|---|---|
-| Generator LLM | `gemma-4-26B-A4B` via oMLX (MLX, Apple Silicon) | OpenAI GPT-4o |
-| Grader LLM | `gemma-4-E4B` via oMLX (MLX, Apple Silicon) | OpenAI GPT-4o-mini |
-| Embeddings | `intfloat/multilingual-e5-large` (local) | — |
-| Vector store | Qdrant (Docker) | Qdrant Cloud |
-| Keyword search | Qdrant native sparse vectors (Modifier.IDF) | — |
-| Retrieval fusion | Reciprocal Rank Fusion | — |
-| Agent orchestration | LangGraph | — |
-| API | FastAPI + SSE streaming | — |
-| Demo UI | Streamlit | Streamlit Cloud |
+| Layer               | Default (local)                                 | Alternative (cloud) |
+| ------------------- | ----------------------------------------------- | ------------------- |
+| Generator LLM       | `gemma-4-26B-A4B` via oMLX (MLX, Apple Silicon) | OpenAI GPT-4o       |
+| Grader LLM          | `gemma-4-E4B` via oMLX (MLX, Apple Silicon)     | OpenAI GPT-4o-mini  |
+| Embeddings          | `intfloat/multilingual-e5-large` (local)        | None                |
+| Vector store        | Qdrant (Docker)                                 | Qdrant Cloud        |
+| Keyword search      | Sparse vectors in Qdrant (Modifier.IDF)         | None                |
+| Retrieval fusion    | Reciprocal Rank Fusion                          | None                |
+| Agent orchestration | LangGraph                                       | None                |
+| API                 | FastAPI + SSE streaming                         | None                |
+| Demo UI             | Streamlit                                       | Streamlit Cloud     |
 
-The default setup runs entirely locally on Apple Silicon (48 GB unified memory recommended). See [`docs/local-llm-setup.md`](docs/local-llm-setup.md) for oMLX setup and model tiers by RAM.
+The default setup operates entirely on Apple Silicon.
+The recommended system has 48 GB of unified memory.
+Setup details are in [`docs/local-llm-setup.md`](docs/local-llm-setup.md).
 
 ---
 
-## Personalised answers
+## Personalized answers
 
-By default FinFortress answers general questions about Polish finance. Add a personal profile and it answers in the context of your specific situation — income, tax bracket, mortgage, IKE/IKZE contributions, investment horizon — without you repeating it in every message.
+FinFortress answers general Polish finance questions by default.
+A personal profile adds the financial context of the user to each answer.
+The user provides the profile once.
 
 ```bash
 cp data/user_profile.example.md data/user_profile.md
 # describe your financial situation, then restart the app
 ```
 
-See the [**Personal profile**](docs/getting-started.md#set-up-your-personal-profile) section in the getting-started guide.
+Setup details are in the [**Personal profile**](docs/getting-started.md#set-up-your-personal-profile) section.
 
 ---
 
 ## Data sources
 
-| Source | Type | Topics |
-|---|---|---|
-| inwestomat.eu | Blog HTML | ETFs, IKE/IKZE, Belka tax, passive investing |
-| marciniwuc.com | Blog HTML | Mortgages, retirement planning, budgeting |
-| KNF / inwestoredukacja.pl | Gov HTML + PDF | IKE/IKZE rules, PPK, fund regulation |
-| podatki.gov.pl | PDF | PIT filing, capital gains (PIT-38), Belka tax |
-| isap.sejm.gov.pl | Legal text | Ustawa o PIT, IKE/IKZE, obligacjach |
-| obligacjeskarbowe.pl | HTML | Bond product descriptions, purchase guide |
-| uokik.gov.pl | Gov HTML | Mortgage consumer rights, RRSO |
-| bgk.pl | PDF | Government housing programmes |
-| nbp.pl | HTML reports | WIBOR/WIRON transition, inflation reports |
+| Source                    | Type           | Topics                                        |
+| ------------------------- | -------------- | --------------------------------------------- |
+| inwestomat.eu             | Blog HTML      | ETFs, IKE/IKZE, Belka tax, passive investing  |
+| marciniwuc.com            | Blog HTML      | Mortgages, retirement planning, budgeting     |
+| KNF / inwestoredukacja.pl | Gov HTML + PDF | IKE/IKZE rules, PPK, fund regulation          |
+| podatki.gov.pl            | PDF            | PIT filing, capital gains (PIT-38), Belka tax |
+| isap.sejm.gov.pl          | Legal text     | Ustawa o PIT, IKE/IKZE, obligacjach           |
+| obligacjeskarbowe.pl      | HTML           | Bond product descriptions, purchase guide     |
+| uokik.gov.pl              | Gov HTML       | Mortgage consumer rights, RRSO                |
+| bgk.pl                    | PDF            | Government housing programs                   |
+| nbp.pl                    | HTML reports   | WIBOR/WIRON transition, inflation reports     |
 
-Current WIBOR/WIRON, NBP reference rate, and bond rates are always fetched live at query time — never indexed. See [`docs/data-sources.md`](docs/data-sources.md) for full source detail.
+The system fetches current WIBOR/WIRON, NBP reference rate, and bond rates for each query.
+The system never indexes these rates.
+Full source details are in [`docs/data-sources.md`](docs/data-sources.md).
 
 ---
 
 ## Quick start
+
+Enter the commands in this order to start FinFortress.
 
 ```bash
 git clone https://github.com/preludium/finfortress && cd finfortress
@@ -116,88 +138,34 @@ just ingest-sources           # extract, scrape, embed (~30–90 min first run)
 streamlit run app/streamlit_app.py
 ```
 
-Full setup instructions, including oMLX local LLM configuration and smoke testing: [`docs/getting-started.md`](docs/getting-started.md)
+The full setup is in [`docs/getting-started.md`](docs/getting-started.md).
+That document covers oMLX configuration and smoke tests.
 
 ---
 
 ## Planned improvements
 
-- [ ] [Build a Polish finance golden dataset](https://github.com/preludium/finfortress/issues/29)
-- [ ] Add reproducible RAG evaluation
-- [ ] Publish baseline metric results
-- [ ] Add regression evaluation to CI
+The project has these planned improvements:
+
+- [ ] [A golden dataset for Polish finance](https://github.com/preludium/finfortress/issues/29)
+- [ ] Reproducible RAG evaluation
+- [ ] Baseline metric results
+- [ ] Regression evaluation in CI
 
 ---
 
 ## Documentation
 
-| Doc | What it covers |
-|---|---|
-| [`docs/getting-started.md`](docs/getting-started.md) | Installation, configuration, personal profile setup, ingestion, smoke testing |
-| [`docs/architecture.md`](docs/architecture.md) | Design decisions with rationale: retrieval, grading, embedding, vector store |
-| [`docs/api.md`](docs/api.md) | API reference: POST /query, POST /query/stream (SSE), GET /health |
-| [`docs/configuration.md`](docs/configuration.md) | All environment variables with defaults |
-| [`docs/data-sources.md`](docs/data-sources.md) | Every source: type, topics, trust hierarchy, what is excluded |
-| [`docs/local-llm-setup.md`](docs/local-llm-setup.md) | oMLX setup and model recommendations by RAM |
-| [`docs/implementation-notes.md`](docs/implementation-notes.md) | Practical gotchas: e5 prefixes, Qdrant volume, grader JSON parsing |
-| [`docs/evaluation.md`](docs/evaluation.md) | Planned RAG evaluation, target metrics, and golden dataset design |
-
----
-
-## AI Workflow
-
-Add label `ai-implement` to any issue → OpenHands implements it → PR ready in ~5 min.
-
-### How to use
-
-1. Create an issue with a concrete description of what to implement
-2. Add label **`ai-implement`**
-3. Wait ~5 minutes
-4. Review the PR labeled `ai-generated`
-
-If the agent fails, the issue gets label `ai-failed` with error logs in a comment.
-
-### Secrets setup
-
-**Settings → Secrets and variables → Actions → New repository secret**
-
-| Secret | Value |
-|---|---|
-| `DEEPSEEK_API_KEY` | DeepSeek API key (primary model) |
-| `GROQ_API_KEY` | Groq API key (fallback model) |
-
-`GITHUB_TOKEN` is automatic — no need to add it.
-
-### GitHub Actions permissions
-
-**Settings → Actions → General:**
-
-1. **Workflow permissions** → select `Read and write permissions`
-2. Check **`Allow GitHub Actions to create and approve pull requests`**
-
-### Set up labels
-
-```bash
-bash scripts/setup_labels.sh
-# or for a specific repo:
-bash scripts/setup_labels.sh owner/repo
-```
-
-### Models
-
-| Role | Model |
-|---|---|
-| Primary | DeepSeek V4 Flash (`deepseek/deepseek-chat`) |
-| Fallback | Groq Llama 3.3 70B (`groq/llama-3.3-70b-versatile`) |
-
-Fallback triggers automatically when primary returns an error or rate limit (HTTP 429).
-
-### Known limitations
-
-- Agent may struggle with very complex issues — split them into smaller tasks
-- Does not modify `requirements.txt`, `setup.py`, or `pyproject.toml` unless the issue explicitly asks for it
-- Requires a specific description — vague issues like "improve performance" won't work well
-- Max 30 agent iterations per issue
+| Document                                                       | Content                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [`docs/getting-started.md`](docs/getting-started.md)           | Installation, configuration, personal profile setup, ingestion, smoke testing         |
+| [`docs/architecture.md`](docs/architecture.md)                 | Design decisions and reasons for retrieval, grading, embeddings, and the vector store |
+| [`docs/api.md`](docs/api.md)                                   | API reference: POST /query, POST /query/stream (SSE), GET /health                     |
+| [`docs/configuration.md`](docs/configuration.md)               | All environment variables with defaults                                               |
+| [`docs/data-sources.md`](docs/data-sources.md)                 | Each source, its type, topics, trust hierarchy, and exclusions                        |
+| [`docs/local-llm-setup.md`](docs/local-llm-setup.md)           | oMLX setup and model recommendations by RAM                                           |
+| [`docs/implementation-notes.md`](docs/implementation-notes.md) | Practical details about e5 prefixes, the Qdrant volume, and grader JSON parsing       |
+| [`docs/evaluation.md`](docs/evaluation.md)                     | Planned RAG evaluation, target metrics, and golden dataset design                     |
 
 ---
 
