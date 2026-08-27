@@ -39,8 +39,8 @@ profile:
 # ── Ingestion ─────────────────────────────────────────────────────────────────
 # Ingest all sources from data/my_sources/ and embed into Qdrant:
 #   data/my_sources/*.pdf    — local PDFs
-#   data/my_sources/urls.txt — individual article URLs
-#   data/my_sources/blogs.txt — full-site blog crawls (entire sitemap)
+#   data/my_sources/urls.json  — individual article URLs
+#   data/my_sources/blogs.json — full-site blog crawls (entire sitemap)
 
 # Safe to re-run — already-indexed items are skipped.
 ingest-sources:
@@ -77,7 +77,7 @@ check-url url:
 
 # List all sources currently in Qdrant with chunk counts
 list-sources:
-    {{ python }} scripts/delete_source.py --list
+    {{ python }} scripts/sources.py
 
 # ── Smoke tests ───────────────────────────────────────────────────────────────
 

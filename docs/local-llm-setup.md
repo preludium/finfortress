@@ -80,8 +80,9 @@ is fast enough for binary relevance scoring where speed matters more than deep r
 
 **multilingual-e5-large for embeddings:** Purpose-built for multilingual dense retrieval.
 Keeps Polish financial vocabulary (kredyt hipoteczny, obligacje skarbowe) semantically coherent.
-oMLX has a `/v1/embeddings` endpoint (BGE-M3) but e5-large is already installed and benchmarked
-for this corpus — no reason to swap.
+oMLX has a `/v1/embeddings` endpoint (BGE-M3), but e5-large is the documented embedding choice
+for this corpus based on current design assumptions. The planned evaluation can validate whether
+changing embedding models is worthwhile.
 
 ## Verify setup
 

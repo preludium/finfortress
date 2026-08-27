@@ -1,6 +1,8 @@
 # Data sources
 
-All sources indexed in the `polish_finance` Qdrant collection. See `data/sources_manifest.json` for machine-readable version with current chunk counts and scrape timestamps.
+All sources are indexed in the `polish_finance` Qdrant collection. Use `GET /sources` or
+`just sources` for live document and chunk counts grouped by source domain. Counts are read
+from Qdrant and are not maintained in a separate manifest.
 
 ---
 

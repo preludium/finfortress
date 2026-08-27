@@ -107,16 +107,25 @@ Current WIBOR/WIRON, NBP reference rate, and bond rates are always fetched live 
 ## Quick start
 
 ```bash
-git clone https://github.com/your-username/finfortress && cd finfortress
+git clone https://github.com/preludium/finfortress && cd finfortress
 uv sync
 cp .env.example .env          # fill in OPENAI_API_KEY or oMLX config
 docker compose up -d          # start Qdrant
-# drop PDFs in data/my_sources/, add blog URLs to data/my_sources/blogs.txt
+# drop PDFs in data/my_sources/, add blog URLs to data/my_sources/blogs.json
 just ingest-sources           # extract, scrape, embed (~30–90 min first run)
 streamlit run app/streamlit_app.py
 ```
 
 Full setup instructions, including oMLX local LLM configuration and smoke testing: [`docs/getting-started.md`](docs/getting-started.md)
+
+---
+
+## Planned improvements
+
+- [ ] [Build a Polish finance golden dataset](https://github.com/preludium/finfortress/issues/29)
+- [ ] Add reproducible RAG evaluation
+- [ ] Publish baseline metric results
+- [ ] Add regression evaluation to CI
 
 ---
 
@@ -131,7 +140,7 @@ Full setup instructions, including oMLX local LLM configuration and smoke testin
 | [`docs/data-sources.md`](docs/data-sources.md) | Every source: type, topics, trust hierarchy, what is excluded |
 | [`docs/local-llm-setup.md`](docs/local-llm-setup.md) | oMLX setup and model recommendations by RAM |
 | [`docs/implementation-notes.md`](docs/implementation-notes.md) | Practical gotchas: e5 prefixes, Qdrant volume, grader JSON parsing |
-| [`docs/evaluation.md`](docs/evaluation.md) | RAGAS methodology and golden test set |
+| [`docs/evaluation.md`](docs/evaluation.md) | Planned RAG evaluation, target metrics, and golden dataset design |
 
 ---
 

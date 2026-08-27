@@ -36,7 +36,7 @@ def build_fetch_live_node(profile_text: str = "", snapshot: dict | None = None) 
         if _NBP_KEYWORDS.search(question):
             log.info("fetch_live: fetching NBP rates")
             try:
-                from agent.tools.nbp_rates import fetch_nbp_rates, fetch_exchange_rates
+                from agent.tools.nbp_rates import fetch_nbp_rates
                 parts.append(fetch_nbp_rates())
                 # extract EUR/PLN for ETF conversion — avoid a second HTTP call
                 try:

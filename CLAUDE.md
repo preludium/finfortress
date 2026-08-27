@@ -102,7 +102,7 @@ finfortress/
     ├── data-sources.md        # every source + trust hierarchy
     ├── local-llm-setup.md     # oMLX + model tiers by RAM
     ├── implementation-notes.md # gotchas (e5 prefixes, Qdrant volume, etc.)
-    ├── evaluation.md          # RAGAS methodology
+    ├── evaluation.md          # planned RAGAS methodology and dataset design
     └── assets/agent_graph.png # LangGraph diagram (regenerate: just graph)
 ```
 

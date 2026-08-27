@@ -32,7 +32,7 @@ Synchronous — runs the full agent graph and returns the complete answer.
 
 ```json
 {
-  "answer": "Limit wpłat na IKE w 2025 roku wynosi 23 472 zł. Kwota jest równa trzykrotności przeciętnego wynagrodzenia w gospodarce narodowej...",
+  "answer": "Limit wpłat na IKE w 2025 roku wynosi 26 019 zł. Kwota jest równa trzykrotności przeciętnego wynagrodzenia w gospodarce narodowej...",
   "citations": [
     {
       "source": "KNF / inwestoredukacja.pl",
@@ -187,7 +187,17 @@ Liveness check.
 
 ## `GET /sources`
 
-Returns the list of indexed sources from `data/sources_manifest.json`.
+Returns live document and chunk counts grouped by source domain from the Qdrant collection.
+Returns `[]` when the collection does not exist. The endpoint is synchronous because Qdrant
+client calls are blocking.
+
+Example:
+
+```json
+[
+  {"domain": "inwestomat.eu", "documents": 334, "chunks": 26579}
+]
+```
 
 ---
 

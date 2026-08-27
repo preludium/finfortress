@@ -45,7 +45,7 @@ Uses `yt-dlp` to download audio, then `openai-whisper` (base model for speed, me
 
 The separator hierarchy means the splitter prefers to break on paragraph boundaries, then line breaks, then sentence endings. This preserves semantic coherence better than fixed-character splitting.
 
-512 tokens is chosen as the default after testing on a sample of Inwestomat articles. Smaller chunks (256) lose the surrounding context that explains financial terms. Larger chunks (1024) dilute the embedding by mixing multiple topics.
+512 tokens is the proposed default based on the expected context and topic-density trade-off. Smaller chunks (256) can lose the surrounding context that explains financial terms. Larger chunks (1024) can dilute the embedding by mixing multiple topics. The planned evaluation should validate this choice.
 
 Exception: legal text from `isap.sejm.gov.pl` uses `chunk_size=1024` because individual legal articles are self-contained units that should not be split.
 
@@ -108,9 +108,9 @@ TF sparse vectors stored in Qdrant alongside the dense vectors, with `Modifier.I
 
 This replaces the previous `rank-bm25` in-memory index that required scrolling all chunk texts at startup (~114 MB pickle for 72k chunks). The sparse index lives entirely in Qdrant — startup is a single metadata request, not a full corpus scan.
 
-**Why hybrid**: Dense retrieval finds semantically similar chunks even when keywords differ ("konto emerytalne" matches "IKE"). BM25 finds exact term matches ("WIRON 3M 2025-01") that dense search can miss when the term is rare in training data. RRF consistently outperforms either retriever alone on financial Q&A.
+**Why hybrid**: Dense retrieval finds semantically similar chunks even when keywords differ ("konto emerytalne" matches "IKE"). BM25 finds exact term matches ("WIRON 3M 2025-01") that dense search can miss when the term is rare in training data. The planned evaluation will test whether RRF outperforms either retriever alone on financial Q&A.
 
-**Weights**: BM25 40%, dense 60%. Tuned on the golden test set. Financial queries tend to contain specific Polish terms (product names, legal references) that benefit from keyword matching.
+**Weights**: The current 60/40 weights (dense 60%, BM25 40%) are initial heuristic values. Issue #29 tracks evaluation against a golden dataset. Financial queries tend to contain specific Polish terms (product names, legal references) that benefit from keyword matching.
 
 RRF keeps the top 12 fused candidates — a deliberately wide pool that the reranker then narrows.
 
@@ -203,7 +203,7 @@ None of these tools are indexed. Indexing daily-changing data creates stale info
 
 `intfloat/multilingual-e5-large` (1024 dimensions) over OpenAI `text-embedding-ada-002` (1536 dimensions) for three reasons:
 
-1. **Polish vocabulary**: e5-large was trained on multilingual data including Polish. It correctly places "kredyt hipoteczny" near "mortgage" and "WIBOR" near "floating rate". Ada-002 shows significantly lower retrieval accuracy on Polish financial terms in benchmark testing.
+1. **Polish vocabulary**: e5-large was trained on multilingual data including Polish. It is expected to place "kredyt hipoteczny" near "mortgage" and "WIBOR" near "floating rate". The planned evaluation will validate retrieval quality on Polish financial terms against alternative embedding models.
 
 2. **Cost**: e5-large runs locally. Zero API cost per embedding call. For a corpus of 20,000 chunks re-embedded weekly, this is non-trivial.
 
@@ -229,13 +229,15 @@ Metadata filtering is essential for this project: temporal mismatch detection re
 
 ---
 
-## Evaluation
+## Planned evaluation
 
-See `docs/evaluation.md` for methodology. The golden test set (`data/eval/test_questions.json`) contains 30 questions covering all query types and all source domains. RAGAS metrics tracked per pipeline change:
+Evaluation is planned, not implemented. See `docs/evaluation.md` for the proposed methodology. Issue #29 tracks this planned work. This document proposes a 30-question golden test set at `data/eval/test_questions.json`, covering all query types and all source domains. No baseline results exist yet.
+
+The proposed RAGAS metrics would be tracked per pipeline change:
 
 - **Faithfulness**: are all answer claims supported by retrieved context?
 - **Answer relevance**: does the answer address the question asked?
 - **Context recall**: does the retrieved context contain the information needed?
 - **Context precision**: are retrieved chunks relevant, or is there noise?
 
-A GitHub Actions workflow runs RAGAS on every merge to main and posts results as a PR comment. Pipeline changes that drop faithfulness below 0.85 or context recall below 0.80 are blocked.
+A proposed GitHub Actions workflow would run RAGAS on pull requests and post results as a PR comment. CI does not enforce thresholds yet. The proposed target thresholds are documented in `docs/evaluation.md`.

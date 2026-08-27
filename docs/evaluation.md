@@ -1,16 +1,23 @@
 # Evaluation
 
+> **Status: Planned**
+>
+> FinFortress does not yet include automated RAG evaluation.
+> Issue [#29](https://github.com/preludium/finfortress/issues/29)
+> tracks the golden dataset and evaluation pipeline.
+> The metrics and thresholds in this document are design targets, not measured results.
+
 ## Why evaluation matters here
 
 Financial Q&A has a higher correctness bar than most domains. A hallucinated IKE contribution limit or a wrong WIBOR rate is not a minor annoyance — it can lead to a real financial mistake. Evaluation is not optional for this project.
 
-The evaluation pipeline runs automatically on every merge to main via GitHub Actions and blocks merges that regress key metrics below defined thresholds.
+The planned evaluation is intended to provide a reproducible quality baseline before pipeline changes are compared or regression checks are added to CI.
 
 ---
 
-## RAGAS metrics
+## Proposed RAGAS metrics
 
-[RAGAS](https://docs.ragas.io) (Retrieval Augmented Generation Assessment) evaluates four dimensions independently:
+The planned evaluation would use [RAGAS](https://docs.ragas.io) (Retrieval Augmented Generation Assessment) to evaluate four dimensions independently:
 
 ### Faithfulness
 
@@ -18,7 +25,7 @@ The evaluation pipeline runs automatically on every merge to main via GitHub Act
 
 **Why it matters here**: The agent must not invent IKE limits, tax rates, or bond yields. If the retrieved context doesn't contain the answer, the agent should say so — not confabulate.
 
-**Target**: ≥ 0.85. Below this threshold, the agent is hallucinating financial facts at an unacceptable rate.
+**Design target**: ≥ 0.85. Below this threshold, the agent would be hallucinating financial facts at an unacceptable rate.
 
 ### Answer relevance
 
@@ -26,7 +33,7 @@ The evaluation pipeline runs automatically on every merge to main via GitHub Act
 
 **Why it matters here**: Polish financial questions are often precise. "Jaki jest limit IKE w 2025?" has a specific answer. An answer about IKE history that never states the limit is irrelevant regardless of how accurate it is.
 
-**Target**: ≥ 0.80.
+**Design target**: ≥ 0.80.
 
 ### Context recall
 
@@ -34,7 +41,7 @@ The evaluation pipeline runs automatically on every merge to main via GitHub Act
 
 **Why it matters here**: If the answer to "what is the current COI bond rate" is in our indexed documents but retrieval misses it, the agent either hallucinates or falls through to fallback. Both are bad.
 
-**Target**: ≥ 0.80.
+**Design target**: ≥ 0.80.
 
 ### Context precision
 
@@ -42,15 +49,15 @@ The evaluation pipeline runs automatically on every merge to main via GitHub Act
 
 **Why it matters here**: The grading step is specifically designed to improve context precision by filtering low-relevance chunks before generation. Low precision in evaluation indicates the grader threshold needs tuning.
 
-**Target**: ≥ 0.75.
+**Design target**: ≥ 0.75.
 
 ---
 
-## Golden test set
+## Planned golden test set
 
-Located at `data/eval/test_questions.json`. 30 questions covering all query types and all major source domains. **This file is committed to the repository** — it is the reproducibility anchor for all benchmark comparisons.
+The proposed golden test set would be located at `data/eval/test_questions.json`. It would contain 30 questions covering all query types and all major source domains. The file does not yet exist; once created, it should be committed as the reproducibility anchor for benchmark comparisons.
 
-### Structure
+### Proposed structure
 
 ```json
 [
@@ -58,7 +65,7 @@ Located at `data/eval/test_questions.json`. 30 questions covering all query type
     "id": "factual_ike_limit_2025",
     "question": "Jaki jest limit rocznych wpłat na IKE w 2025 roku?",
     "query_type": "factual",
-    "expected_answer_contains": ["23 472", "IKE", "2025"],
+    "expected_answer_contains": ["26 019", "IKE", "2025"],
     "expected_source_domains": ["knf.gov.pl", "inwestoredukacja.pl"],
     "should_not_contain": ["IKZE"],
     "notes": "Tests basic factual retrieval from KNF source"
@@ -75,7 +82,7 @@ Located at `data/eval/test_questions.json`. 30 questions covering all query type
 ]
 ```
 
-### Question distribution
+### Proposed question distribution
 
 | Category | Count | Tests |
 |---|---|---|
@@ -90,37 +97,45 @@ Located at `data/eval/test_questions.json`. 30 questions covering all query type
 | Fallback | 2 | Unanswerable questions — tests graceful fallback quality |
 | Cross-source | 2 | Questions requiring context from multiple sources |
 
+Some categories overlap. For example, a temporal question can also be factual,
+so these counts describe coverage targets rather than unique questions that
+must sum to 30.
+
 ---
 
-## Running evaluation locally
+## Planned local workflow
 
 ```bash
-# Run full RAGAS evaluation
+# Proposed interface: run full RAGAS evaluation
 python eval/run_ragas.py
 
-# Run on a subset for quick iteration
+# Proposed interface: run on a subset for quick iteration
 python eval/run_ragas.py --subset factual
 
-# Run on a single question
+# Proposed interface: run on a single question
 python eval/run_ragas.py --id factual_ike_limit_2025
 
-# Output: eval/results/ragas_YYYY-MM-DD.json
+# Proposed output: eval/results/ragas_YYYY-MM-DD.json
 ```
 
-The evaluation runner:
-1. Loads each question from the golden test set
-2. Runs the full agent pipeline (classify → retrieve → grade → generate)
-3. Passes the question, retrieved context, and generated answer to RAGAS
-4. Writes per-question scores and aggregate metrics to `eval/results/`
+The planned evaluation runner would:
+1. Load each question from the golden test set
+2. Run the full agent pipeline (classify → retrieve → grade → generate)
+3. Pass the question, retrieved context, and generated answer to RAGAS
+4. Write per-question scores and aggregate metrics to `eval/results/`
 
-`eval/results/` is gitignored — only the test questions are committed, not the results. Results are posted as GitHub Actions PR comments instead.
+The planned `eval/results/` directory would be gitignored — only the test questions would be committed, not the results. The proposed CI workflow would post results as GitHub Actions PR comments instead.
 
 ---
 
-## CI pipeline
+## Planned CI pipeline
+
+Issue #29 tracks the planned evaluation work. The proposed `.github/workflows/eval.yml`
+file does not yet exist and would run on pull requests to `main`. The following
+YAML is a proposed interface, not an active workflow:
 
 ```yaml
-# .github/workflows/eval.yml — runs on every PR to main
+# Proposed interface for .github/workflows/eval.yml
 - name: Run RAGAS evaluation
   run: python eval/run_ragas.py --output eval/results/ci.json
 
@@ -139,9 +154,9 @@ The evaluation runner:
 
 ---
 
-## Manual spot-checking
+## Proposed manual spot-checks
 
-Automated metrics catch regressions but don't catch everything. After each significant pipeline change, manually test these edge cases:
+The planned automated metrics would not catch every regression. After each significant pipeline change, manually test these edge cases:
 
 **Temporal sensitivity**
 - Ask about current WIBOR/WIRON rate without specifying a date
@@ -172,7 +187,7 @@ Automated metrics catch regressions but don't catch everything. After each signi
 
 ## Iterating on the pipeline
 
-When a metric drops below threshold, follow this debugging order:
+When a future evaluation run shows a metric below its design target, use this debugging order:
 
 1. **Context recall drops** → retrieval problem. Check: embedding model, chunk size, BM25 weight in RRF, whether the relevant source is indexed and not stale.
 

@@ -1,18 +1,19 @@
-import json
-from pathlib import Path
+import os
 
 from fastapi import APIRouter
-from fastapi.responses import JSONResponse
+from qdrant_client import QdrantClient
 
-ROOT = Path(__file__).parent.parent.parent
+from ingest.utils.source_counts import get_source_counts
 
 router = APIRouter()
-MANIFEST_PATH = ROOT / "data" / "sources_manifest.json"
+QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
+QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "polish_finance")
 
 
 @router.get("/sources")
-async def sources():
-    if not MANIFEST_PATH.exists():
-        return JSONResponse([])
-    with MANIFEST_PATH.open("r", encoding="utf-8") as fh:
-        return JSONResponse(json.load(fh))
+def sources():
+    qdrant_kwargs = {"url": QDRANT_URL}
+    if api_key := os.getenv("QDRANT_API_KEY"):
+        qdrant_kwargs["api_key"] = api_key
+    client = QdrantClient(**qdrant_kwargs)
+    return get_source_counts(client, QDRANT_COLLECTION)

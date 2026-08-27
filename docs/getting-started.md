@@ -158,7 +158,7 @@ The profile is loaded once at agent startup. After editing `data/user_profile.md
 
 Conversation memory is on by default. Within a single Streamlit session, the agent remembers previous messages and can answer follow-up questions without repeating context:
 
-> "What is the IKE limit?" → "23 472 zł in 2025..."
+> "What is the IKE limit?" → "26 019 zł in 2025..."
 > "And for IKZE?" → agent knows you're still talking about contribution limits
 
 History is persisted to `data/memory.sqlite` (auto-created on first run, gitignored). Each Streamlit session gets its own `thread_id` — closing the browser and reopening starts a fresh conversation.

@@ -518,8 +518,6 @@ def retirement_projector(
 
     annual_income_real    = portfolio_real * withdrawal_rate
     monthly_income_real   = annual_income_real / 12
-    annual_income_nominal = portfolio_nominal * withdrawal_rate
-    monthly_income_nominal = annual_income_nominal / 12
 
     # ── IKE limit growing annuity scenario ───────────────────────────────────
     portfolio_ike_growth = _fv_growing(

@@ -6,7 +6,7 @@ Usage:
     python scripts/ingest_local_pdfs.py path/to/doc.pdf --source my_source --title "Doc title"
 
 Output: data/raw/local_pdfs.jsonl (appended, dedup by filename)
-Then run: python ingest/embed_and_store.py --source local_pdfs
+Then run: just embed
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def main() -> None:
             continue
         total += ingest_pdf(pdf_path, args.source, args.title, args.author, args.date)
 
-    log.info("Done. %d page records written. Now run: just embed --source local_pdfs", total)
+    log.info("Done. %d page records written. Now run: just embed", total)
 
 
 if __name__ == "__main__":

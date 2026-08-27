@@ -349,20 +349,23 @@ with st.expander(f"Sources ({len(result['citations'])})"):
 
 ## Evaluation
 
-### Run smoke_test.py before running full RAGAS
+### Prepare for planned RAGAS evaluation
 
-RAGAS costs API tokens (it uses an LLM to evaluate). The smoke test is free —
-it just prints retrieved chunks for 5 known questions. If the smoke test shows
-footer text or irrelevant chunks, fix the retriever before spending on RAGAS.
+The planned RAGAS evaluation would cost API tokens because it uses an LLM to
+evaluate results. Before it is implemented, run the existing retrieval smoke
+test with `scripts/smoke_retrieval.py`. It prints retrieved chunks for known
+questions. If the smoke test shows footer text or irrelevant chunks, fix the
+retriever before spending on the planned evaluation.
 
-### Golden test set — write questions before you build
+### Planned golden test set
 
-Write `data/eval/test_questions.json` before you build the agent, not after.
-Writing questions after you've built it leads to unconsciously writing questions
-your system happens to answer well. Write them from your own actual needs:
+Issue #29 tracks the planned formal evaluation. This document proposes
+`data/eval/test_questions.json`; the file does not yet exist. The questions
+should be designed from actual user needs rather than from cases the system
+already answers well:
 "what would I actually want to ask this thing?"
 
-Good test questions for this project:
+Proposed test questions for this project:
 - "Jaki jest limit wpłat na IKE w 2025 roku?" (factual, specific year)
 - "Czym różni się WIRON od WIBOR?" (temporal, transition topic)
 - "Czy ETF w IKE płaci podatek Belki?" (factual, tax)
@@ -401,15 +404,17 @@ Build in this order — each step is independently testable:
 4. ingest/utils/hasher.py  — pure function
 5. ingest/scrape_blogs.py  — test on single article first
 6. ingest/embed_and_store.py — test with 10 chunks before full run
-7. agent/nodes/retrieve.py — test retrieval quality with smoke_test.py
+7. agent/nodes/retrieve.py — test retrieval quality with scripts/smoke_retrieval.py
 8. agent/nodes/grade.py    — test grader on known good/bad chunks
 9. agent/nodes/generate.py — test generation with known context
 10. agent/graph.py         — wire nodes together
-11. scripts/smoke_test.py  — verify end-to-end
+11. scripts/smoke_graph.py  — verify end-to-end
 12. app/streamlit_app.py   — first interactive interface
 13. api/main.py            — FastAPI wrapper
-14. eval/run_ragas.py      — formal evaluation
+14. Issue #29              — implement planned RAGAS evaluation (`eval/run_ragas.py`)
 ```
+
+The RAGAS runner is not implemented yet.
 
 Don't jump to step 12 before step 11 is working. The temptation to build the
 UI early is strong — resist it. A bad agent with a pretty UI is still a bad agent.

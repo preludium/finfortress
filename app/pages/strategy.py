@@ -173,7 +173,7 @@ if profile_text is None:
     st.warning(
         "**Brak profilu użytkownika.**\n\n"
         "Sesja strategiczna wymaga danych o Twojej sytuacji finansowej.\n\n"
-        f"Skopiuj `data/user_profile.example.md` do `data/user_profile.md`, "
+        "Skopiuj `data/user_profile.example.md` do `data/user_profile.md`, "
         "opisz swoją sytuację i uruchom aplikację ponownie.",
         icon="⚠️",
     )
