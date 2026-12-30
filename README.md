@@ -5,19 +5,6 @@ can return a confident number without the right publication, date, or scope.
 FinFortress is a local research assistant that retrieves source passages,
 checks evidence, and can abstain when it cannot support an answer.
 
-## Synthetic demo
-
-Install Git, `uv` and `just`. The first install downloads dependencies.
-After that, the demo runs with fixed synthetic data and requires no model
-server, source corpus or external network access.
-
-```bash
-git clone https://github.com/preludium/finfortress.git
-cd finfortress
-just install
-just demo
-```
-
 ## What it does
 
 For trusted local use, FinFortress can ingest documents you choose, retrieve
