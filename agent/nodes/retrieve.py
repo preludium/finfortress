@@ -13,18 +13,20 @@ from qdrant_client.models import FieldCondition, Filter, MatchAny
 ROOT = Path(__file__).parent.parent.parent
 from agent.state import AgentState
 from ingest.utils.embeddings import E5Embeddings
-from ingest.utils.sparse_vectorizer import query_to_sparse
+from ingest.utils.sparse_vectorizer import SPARSE_VECTOR_NAME, query_to_sparse
 
 log = logging.getLogger(__name__)
 
 # Retrieval over-fetches a wide candidate pool; the rerank node narrows it to its
 # top-k before grading. Keep these >= the reranker's output (RERANK_TOP_K, default 6).
-DENSE_TOP_K  = 12
-BM25_TOP_K   = 12
+DENSE_TOP_K = 12
+BM25_TOP_K = 12
 FUSION_TOP_K = 12
-RRF_K        = 60
+RRF_K = 60
 DENSE_WEIGHT = 0.6
-BM25_WEIGHT  = 0.4
+BM25_WEIGHT = 0.4
+FUSION_METHOD = "weighted reciprocal rank fusion"
+RERANKER_INCLUDED_SEPARATELY_FROM_FUSION = True
 
 _BLOGS_JSON = ROOT / "data" / "my_sources" / "blogs.json"
 
@@ -47,7 +49,7 @@ def _load_blog_sources() -> set[str]:
         log.info("Blog sources for advice filter: %s", sorted(domains))
         return domains
     except Exception as exc:
-        log.warning("Could not load blog sources from %s: %s — advice filter disabled", _BLOGS_JSON, exc)
+        log.warning("Could not load blog sources (%s) — advice filter disabled", type(exc).__name__)
         return set()
 
 
@@ -81,6 +83,7 @@ def build_retrieve_node(
     client: QdrantClient,
     collection: str,
     embedder: E5Embeddings,
+    blog_sources: set[str] | None = None,
 ) -> Callable[[AgentState], dict]:
     coll_info = client.get_collection(collection)
     has_sparse = bool(coll_info.config.params.sparse_vectors)
@@ -92,15 +95,17 @@ def build_retrieve_node(
 
     # Load blog domains once at startup — derived from blogs.json so the filter
     # stays in sync automatically when new blogs are added to the manifest.
-    blog_sources = _load_blog_sources()
+    if blog_sources is None:
+        blog_sources = _load_blog_sources()
 
     def retrieve(state: AgentState) -> dict:
-        query      = state.get("current_query") or state["question"]
+        query = state.get("current_query") or state["question"]
         query_type = state.get("query_type", "factual")
         qdrant_filter = _source_filter(query_type, blog_sources)
         log.info(
-            "Retrieve | query: %r  type=%s  filter=%s",
-            query[:80], query_type, "advice→blogs" if qdrant_filter else "none",
+            "Retrieve | type=%s  filter=%s",
+            query_type,
+            "advice→blogs" if qdrant_filter else "none",
         )
 
         # --- Dense retrieval ---
@@ -115,11 +120,20 @@ def build_retrieve_node(
             query_filter=qdrant_filter,
         )
         dense_results = dense_response.points
-        dense_ids = [str(r.id) for r in dense_results]
-
         id_to_doc: dict[str, Document] = {}
+        dense_ids: list[str] = []
+        dense_trace: list[str] = []
+        used_fallback_ids = False
         for r in dense_results:
-            pid = str(r.id)
+            stable_id = (r.payload or {}).get("chunk_id")
+            pid = str(stable_id) if stable_id else f"legacy-point:{r.id}"
+            if not stable_id:
+                used_fallback_ids = True
+            if pid not in dense_trace:
+                dense_trace.append(pid)
+            if pid in dense_ids:
+                continue
+            dense_ids.append(pid)
             if r.payload:
                 text = r.payload.get("page_content", "")
                 meta = {k: v for k, v in r.payload.items() if k != "page_content"}
@@ -129,19 +143,29 @@ def build_retrieve_node(
 
         # --- Sparse (BM25) retrieval via Qdrant native sparse index ---
         bm25_ids: list[str] = []
+        sparse_trace: list[str] = []
+        sparse_search_ran = False
         if has_sparse:
             sparse_query = query_to_sparse(query)
             if sparse_query.indices:
+                sparse_search_ran = True
                 sparse_response = client.query_points(
                     collection_name=collection,
                     query=sparse_query,
-                    using="bm25",
+                    using=SPARSE_VECTOR_NAME,
                     limit=BM25_TOP_K,
                     with_payload=True,
                     query_filter=qdrant_filter,
                 )
                 for r in sparse_response.points:
-                    pid = str(r.id)
+                    stable_id = (r.payload or {}).get("chunk_id")
+                    pid = str(stable_id) if stable_id else f"legacy-point:{r.id}"
+                    if not stable_id:
+                        used_fallback_ids = True
+                    if pid not in sparse_trace:
+                        sparse_trace.append(pid)
+                    if pid in bm25_ids:
+                        continue
                     bm25_ids.append(pid)
                     if pid not in id_to_doc and r.payload:
                         text = r.payload.get("page_content", "")
@@ -153,14 +177,24 @@ def build_retrieve_node(
 
         # --- Weighted RRF merge ---
         merged_ids = _weighted_rrf(dense_ids, bm25_ids)[:FUSION_TOP_K]
+        fused_trace = merged_ids
         context = [id_to_doc[did] for did in merged_ids if did in id_to_doc]
 
         log.info("  merged context: %d chunks", len(context))
         for i, doc in enumerate(context):
-            src   = doc.metadata.get("source", "?")
+            src = doc.metadata.get("source", "?")
             title = doc.metadata.get("title", "")[:50]
             log.info("    [%d] %s — %s", i + 1, src, title)
 
-        return {"context": context}
+        return {
+            "context": context,
+            "retrieval_trace": {
+                "dense_chunk_ids": dense_trace,
+                "sparse_chunk_ids": sparse_trace,
+                "fused_chunk_ids": fused_trace,
+                "sparse_search_ran": sparse_search_ran,
+                "used_fallback_ids": used_fallback_ids,
+            },
+        }
 
     return retrieve

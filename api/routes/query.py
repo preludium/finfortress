@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
-from agent.state import INITIAL_STATE
+from agent.state import new_turn_state
 from api.schemas import QueryRequest, QueryResponse
 
 log = logging.getLogger(__name__)
@@ -15,6 +15,7 @@ router = APIRouter()
 
 
 def _build_result(state: dict, thread_id: str | None = None) -> dict:
+    decision = state.get("decision")
     return {
         "answer": state.get("answer", ""),
         "citations": state.get("citations") or [],
@@ -25,11 +26,14 @@ def _build_result(state: dict, thread_id: str | None = None) -> dict:
         "rewrite_count": state.get("rewrite_count", 0),
         "give_up": state.get("give_up", False),
         "thread_id": thread_id,
+        "decision": decision.get("action") if isinstance(decision, dict) else None,
     }
 
 
 def _reset_input(question: str) -> dict:
-    return {k: v for k, v in INITIAL_STATE.items() if k != "history"} | {"question": question}
+    state = new_turn_state(question)
+    state.pop("history")
+    return state
 
 
 # ---------------------------------------------------------------------------
@@ -43,7 +47,10 @@ async def query(request: QueryRequest, req: Request):
     thread_id = request.thread_id or str(uuid4())
     config = {"configurable": {"thread_id": thread_id}}
     result = await app.ainvoke(_reset_input(request.question), config)
-    return _build_result(result, thread_id)
+    output = _build_result(result, thread_id)
+    if getattr(req.app.state, "synthetic_demo", False) and output["decision"] == "answer":
+        output["answer"] = "SIMULATED DEMO FIGURE - " + output["answer"]
+    return output
 
 
 # ---------------------------------------------------------------------------
@@ -61,7 +68,9 @@ async def query_stream(request: QueryRequest, req: Request):
         final_state: dict = {}
 
         try:
-            async for update in app.astream(_reset_input(request.question), config, stream_mode="updates"):
+            async for update in app.astream(
+                _reset_input(request.question), config, stream_mode="updates"
+            ):
                 for node_name, node_output in update.items():
                     final_state.update(node_output)
 
@@ -83,7 +92,10 @@ async def query_stream(request: QueryRequest, req: Request):
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
             # Final result event
-            yield f"data: {json.dumps({'node': 'result', **_build_result(final_state, thread_id)}, ensure_ascii=False)}\n\n"
+            result = _build_result(final_state, thread_id)
+            if getattr(req.app.state, "synthetic_demo", False) and result["decision"] == "answer":
+                result["answer"] = "SIMULATED DEMO FIGURE - " + result["answer"]
+            yield f"data: {json.dumps({'node': 'result', **result}, ensure_ascii=False)}\n\n"
 
         except Exception:
             log.exception("Stream error")

@@ -5,7 +5,7 @@
 
 set dotenv-load := true
 
-python := ".venv/bin/python"
+python := "uv run --locked python"
 
 # ── Default ───────────────────────────────────────────────────────────────────
 
@@ -17,7 +17,12 @@ default:
 
 # Install Python dependencies
 install:
-    uv sync
+    uv sync --locked
+
+# Run the same lint and offline tests as CI
+check:
+    uv run --locked ruff check .
+    HF_HUB_OFFLINE=1 {{ python }} -m pytest -q
 
 # Start Qdrant vector store (data persisted to ./qdrant_data/)
 qdrant:
@@ -75,14 +80,29 @@ sources:
 check-url url:
     {{ python }} scripts/check_url.py {{ url }}
 
-# List all sources currently in Qdrant with chunk counts
-list-sources:
-    {{ python }} scripts/sources.py
-
 # ── Smoke tests ───────────────────────────────────────────────────────────────
 
 # Run all smoke tests in sequence
 smoke: smoke-retrieval smoke-rerank smoke-grade smoke-generate smoke-graph smoke-calculate
+
+# Launch the synthetic-only demo UI on 127.0.0.1:8501
+demo:
+    {{ python }} scripts/demo_launcher.py ui
+
+# Replay synthetic evaluation cases; pass options through to eval_replay.py
+[positional-arguments]
+eval-replay *args:
+    {{ python }} scripts/eval_replay.py "$@"
+
+# Run the retrieval evaluator scaffold; model pin blockers fail closed.
+[positional-arguments]
+eval-retrieval *args:
+    {{ python }} scripts/eval_retrieval.py "$@"
+
+# Compare configured chat roles using synthetic prompts and explicit limits.
+[positional-arguments]
+eval-models *args:
+    {{ python }} scripts/eval_models.py "$@"
 
 # Migrate existing Qdrant collection to add native sparse (bm25) vectors.
 # Run once after upgrading from the in-memory BM25 implementation.
@@ -102,11 +122,11 @@ smoke-retrieval:
 smoke-rerank:
     {{ python }} scripts/smoke_rerank.py
 
-# Test the grader LLM (gemma-4-E4B / GPT-4o-mini) — verifies JSON score output
+# Inspect the configured grader's scores on two passages
 smoke-grade:
     {{ python }} scripts/smoke_grade.py
 
-# Test the generator LLM (gemma-4-26B-A4B / GPT-4o) — verifies structured answer output
+# Inspect the configured generator's answer and citations
 smoke-generate:
     {{ python }} scripts/smoke_generate.py
 
@@ -128,15 +148,32 @@ omlx:
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 
-# Generate a visual diagram of the agent graph and open it
-graph:
-    {{ python }} scripts/graph.py
-    open /tmp/finfortress_graph.png
+# Start Open WebUI at http://127.0.0.1:3000 (run just api first)
+ui $port="3000":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    umask 077
+    data_dir="${FINFORTRESS_WEBUI_DATA_DIR:-$PWD/data/open-webui}"
+    mkdir -p "$data_dir"
+    cd "$data_dir"
+    export DATA_DIR="$PWD"
+    export OPENAI_API_KEY=finfortress-local OPENAI_API_BASE_URL=http://127.0.0.1:8001/v1
+    export NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,$NO_PROXY}"
+    export no_proxy="127.0.0.1,localhost${no_proxy:+,$no_proxy}"
+    WEBUI_AUTH=true ENABLE_SIGNUP=false ENABLE_PERSISTENT_CONFIG=false OFFLINE_MODE=true \
+        CORS_ALLOW_ORIGIN="http://127.0.0.1:$port" EMBEDDING_ENGINE=openai \
+        EMBEDDING_OPENAI_API_BASE_URL="$OPENAI_API_BASE_URL" \
+        ENABLE_OLLAMA_API=false ENABLE_OPENAI_API=true \
+        OPENAI_API_BASE_URLS="$OPENAI_API_BASE_URL" OPENAI_API_KEYS="$OPENAI_API_KEY" \
+        DEFAULT_MODELS=finfortress BYPASS_EMBEDDING_AND_RETRIEVAL=true \
+        ENABLE_MEMORIES=false ENABLE_COMMUNITY_SHARING=false \
+        DEFAULT_PROMPT_SUGGESTIONS='[{"content":"Czym różnią się IKE i IKZE? Podaj źródła."},{"content":"Jaki jest ostatni opublikowany kurs USD według NBP?"}]' \
+        ENABLE_WEB_SEARCH=false ENABLE_CODE_EXECUTION=false ENABLE_CODE_INTERPRETER=false \
+        ENABLE_TITLE_GENERATION=false ENABLE_TAGS_GENERATION=false \
+        ENABLE_FOLLOW_UP_GENERATION=false ENABLE_AUTOCOMPLETE_GENERATION=false \
+        ENABLE_RETRIEVAL_QUERY_GENERATION=false ENABLE_SEARCH_QUERY_GENERATION=false \
+        exec uvx --python 3.11 --from open-webui==0.14.3 open-webui serve --host 127.0.0.1 --port "$port"
 
-# Start the Streamlit demo UI at http://localhost:8501
-ui:
-    streamlit run app/streamlit_app.py
-
-# Start the FastAPI backend at http://localhost:8000 (hot reload enabled)
+# Start the FastAPI backend at http://localhost:8001 (hot reload enabled)
 api:
-    uvicorn api.main:app --reload --port 8000
+    {{ python }} -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8001

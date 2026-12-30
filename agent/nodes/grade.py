@@ -17,15 +17,14 @@ ROOT = Path(__file__).parent.parent.parent
 load_dotenv(ROOT / ".env")
 
 from agent.prompts.grade import GRADE_SYSTEM, GRADE_USER
+from agent.llm_config import create_chat_model, get_llm_settings
 from agent.state import AgentState
 
 log = logging.getLogger(__name__)
 
 GRADE_THRESHOLD = float(os.getenv("GRADE_THRESHOLD", "0.6"))
 STALE_MONTHS = int(os.getenv("STALE_MONTHS", "18"))
-GRADER_MODEL = os.getenv("GRADER_MODEL", "gpt-4o-mini")
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL")
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY") or None
+GRADER_MODEL = get_llm_settings().grader_model
 
 
 class GradeResult(BaseModel):
@@ -36,10 +35,7 @@ class GradeResult(BaseModel):
 
 @lru_cache(maxsize=1)
 def _get_llm() -> ChatOpenAI:
-    kwargs = dict(model=GRADER_MODEL, temperature=0, api_key=OPENAI_API_KEY)
-    if OPENAI_BASE_URL:
-        kwargs["base_url"] = OPENAI_BASE_URL
-    return ChatOpenAI(**kwargs)
+    return create_chat_model(GRADER_MODEL, temperature=0)
 
 
 async def _grade_chunk_async(llm: ChatOpenAI, question: str, chunk, today: str) -> GradeResult:
@@ -57,13 +53,15 @@ async def _grade_chunk_async(llm: ChatOpenAI, question: str, chunk, today: str) 
     )
 
 
-def build_grade_node() -> Callable[[AgentState], Awaitable[dict]]:
+def build_grade_node(
+    llm: ChatOpenAI | None = None, clock: Callable = lambda: datetime.now(timezone.utc)
+) -> Callable[[AgentState], Awaitable[dict]]:
 
     async def grade(state: AgentState) -> dict:
-        llm = _get_llm()
+        provider = llm or _get_llm()
         question = state["question"]
         context = state.get("context", [])
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        today = state.get("as_of") or clock().strftime("%Y-%m-%d")
 
         if not context:
             log.warning("Grade node: empty context — forcing rewrite")
@@ -74,9 +72,13 @@ def build_grade_node() -> Callable[[AgentState], Awaitable[dict]]:
         # concurrency-safe), so no lock or per-chunk client needed.
         async def _safe_grade(i: int, chunk) -> GradeResult:
             try:
-                return await _grade_chunk_async(llm, question, chunk, today)
+                return await _grade_chunk_async(provider, question, chunk, today)
             except Exception as exc:
-                log.error("Grade chunk [%d] failed: %s — defaulting score=0.0", i + 1, exc)
+                log.error(
+                    "Grade chunk [%d] failed (%s) — defaulting score=0.0",
+                    i + 1,
+                    type(exc).__name__,
+                )
                 return GradeResult(score=0.0, temporal_mismatch=False, reason="error")
 
         results = await asyncio.gather(*[_safe_grade(i, chunk) for i, chunk in enumerate(context)])

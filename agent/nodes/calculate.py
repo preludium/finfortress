@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -16,6 +15,7 @@ load_dotenv(ROOT / ".env")
 from typing import Callable
 
 from agent.state import AgentState
+from agent.llm_config import create_chat_model, get_llm_settings
 from agent.prompts.calculate import CALCULATE_SYSTEM, CALCULATE_USER
 
 
@@ -23,19 +23,15 @@ class CalculateRequest(BaseModel):
     formula: str = "none"
     params: dict = {}
 
+
 log = logging.getLogger(__name__)
 
-GRADER_MODEL    = os.getenv("GRADER_MODEL", "gpt-4o-mini")
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL")
-OPENAI_API_KEY  = os.getenv("OPENAI_API_KEY") or None
+GRADER_MODEL = get_llm_settings().grader_model
 
 
 @lru_cache(maxsize=1)
 def _get_llm() -> ChatOpenAI:
-    kwargs = dict(model=GRADER_MODEL, temperature=0, api_key=OPENAI_API_KEY)
-    if OPENAI_BASE_URL:
-        kwargs["base_url"] = OPENAI_BASE_URL
-    return ChatOpenAI(**kwargs)
+    return create_chat_model(GRADER_MODEL, temperature=0)
 
 
 def _format_result(formula: str, result: dict) -> str:
@@ -52,32 +48,47 @@ def _format_result(formula: str, result: dict) -> str:
     return "\n".join(lines)
 
 
-def build_calculate_node(profile_block: str = "") -> Callable[[AgentState], dict]:
+def build_calculate_node(
+    profile_block: str = "", llm: ChatOpenAI | None = None
+) -> Callable[[AgentState], dict]:
 
     def calculate(state: AgentState) -> dict:
         if state.get("query_type") != "calculation":
             return {"calc_result": None}
+        if (state.get("decision") or {}).get("action") == "clarify":
+            return {"calc_result": None}
 
         question = state["question"]
+        from agent.tools.calculator import ike_ikze_limits
+
+        annual_limits = _format_result("annual_limits", ike_ikze_limits())
 
         try:
-            llm = _get_llm()
-            parsed: CalculateRequest = llm.with_structured_output(
+            provider = llm or _get_llm()
+            parsed: CalculateRequest = provider.with_structured_output(
                 CalculateRequest, method="json_mode"
-            ).invoke([
-                SystemMessage(content=CALCULATE_SYSTEM),
-                HumanMessage(content=CALCULATE_USER.format(
-                    question=question,
-                    profile_block=profile_block,
-                )),
-            ])
+            ).invoke(
+                [
+                    SystemMessage(content=CALCULATE_SYSTEM),
+                    HumanMessage(
+                        content=CALCULATE_USER.format(
+                            question=question,
+                            profile_block=profile_block,
+                            annual_limits=annual_limits,
+                        )
+                    ),
+                ]
+            )
         except Exception as exc:
-            log.error("Calculate structured output failed: %s — skipping calculator", exc)
+            log.error(
+                "Calculate structured output failed (%s) — skipping calculator",
+                type(exc).__name__,
+            )
             return {"calc_result": None}
 
         formula = parsed.formula
-        params  = parsed.params
-        log.info("Calculate: formula=%s params=%s", formula, params)
+        params = parsed.params
+        log.info("Calculate: formula=%s param_names=%s", formula, sorted(params))
 
         if formula == "none":
             return {"calc_result": None}
@@ -92,14 +103,15 @@ def build_calculate_node(profile_block: str = "") -> Callable[[AgentState], dict
                 bk2_overpayment,
                 retirement_projector,
             )
+
             dispatch = {
-                "ikze_shield":           ikze_tax_shield,
-                "ike_ikze_limits":       ike_ikze_limits,
-                "belka":                 belka_tax,
-                "mortgage_vs_invest":    mortgage_vs_investment,
-                "cash_allocation":       cash_allocation,
-                "bk2_overpayment":       bk2_overpayment,
-                "retirement_projector":  retirement_projector,
+                "ikze_shield": ikze_tax_shield,
+                "ike_ikze_limits": ike_ikze_limits,
+                "belka": belka_tax,
+                "mortgage_vs_invest": mortgage_vs_investment,
+                "cash_allocation": cash_allocation,
+                "bk2_overpayment": bk2_overpayment,
+                "retirement_projector": retirement_projector,
             }
             fn = dispatch.get(formula)
             if fn is None:
@@ -112,7 +124,11 @@ def build_calculate_node(profile_block: str = "") -> Callable[[AgentState], dict
             return {"calc_result": calc_result}
 
         except Exception as exc:
-            log.warning("Calculate execution error (formula=%s): %s", formula, exc)
+            log.warning(
+                "Calculate execution error (formula=%s, error=%s)",
+                formula,
+                type(exc).__name__,
+            )
             return {"calc_result": None}
 
     return calculate

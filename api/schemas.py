@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from typing import Optional
-from pydantic import BaseModel, Field
+from typing import Literal, Optional
+from pydantic import BaseModel, Field, StrictBool
 
 
 class QueryRequest(BaseModel):
@@ -15,6 +15,7 @@ class CitationModel(BaseModel):
     url: str
     title: str
     date: str
+    evidence_id: Optional[str] = None
 
 
 class QueryResponse(BaseModel):
@@ -27,3 +28,17 @@ class QueryResponse(BaseModel):
     rewrite_count: int
     give_up: bool
     thread_id: Optional[str] = None
+    decision: Optional[Literal["answer", "clarify", "abstain"]] = None
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant", "system", "developer", "tool", "function"]
+    content: object = None
+
+
+class ChatRequest(BaseModel):
+    # Unmodeled options (tools, metadata, sampling settings, etc.) have no effect.
+    model: str = Field(max_length=100)
+    messages: list[ChatMessage] = Field(min_length=1)
+    stream: StrictBool = False
+    n: int = Field(default=1, strict=True, ge=1, le=1)

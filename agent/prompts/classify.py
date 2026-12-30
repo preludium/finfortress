@@ -28,6 +28,12 @@ needs_live_data: true if the question requires any of:
   "zysk", "strata", ticker symbols like VWCE, IWDA, ISAC, CSPX, EUNL)
 needs_live_data is always false for profile_update.
 
+Required factual requests are parsed and validated by code, not inferred here.
+Do not treat an omitted year as a stated year; the code applies the current year
+only when the user asks for the current limit. A personal IKZE limit without a
+stated category requires clarification. A general IKZE limit requests both
+categories. Preserve a date/year stated in the original question during rewrites.
+
 Schema: {"query_type": "factual|calculation|comparison|advice|profile_update", "needs_live_data": bool}
 """
 

@@ -8,7 +8,6 @@ Step 4: Plan        — concrete actions with timing
 """
 
 import logging
-import os
 from pathlib import Path
 
 import streamlit as st
@@ -33,34 +32,34 @@ st.set_page_config(
 # LLM (cached — one instance per Streamlit process)
 # ---------------------------------------------------------------------------
 
+
 @st.cache_resource(show_spinner=False)
 def _get_llm():
-    from langchain_openai import ChatOpenAI
-    kwargs = dict(
-        model=os.getenv("LLM_MODEL", "gpt-4o"),
-        temperature=0.3,
-        api_key=os.getenv("OPENAI_API_KEY") or None,
-    )
-    if base_url := os.getenv("OPENAI_BASE_URL"):
-        kwargs["base_url"] = base_url
-    return ChatOpenAI(**kwargs)
+    from agent.llm_config import create_chat_model, get_llm_settings
+
+    return create_chat_model(get_llm_settings().answer_model, temperature=0.3)
 
 
 # ---------------------------------------------------------------------------
 # Step runner
 # ---------------------------------------------------------------------------
 
+
 def _run_step(step: int, profile_block: str, results: dict) -> str:
     from langchain_core.messages import HumanMessage, SystemMessage
     from agent.prompts.strategy import (
-        STEP1_SYSTEM, STEP1_USER,
-        STEP2_SYSTEM, STEP2_USER,
-        STEP3_SYSTEM, STEP3_USER,
-        STEP4_SYSTEM, STEP4_USER,
+        STEP1_SYSTEM,
+        STEP1_USER,
+        STEP2_SYSTEM,
+        STEP2_USER,
+        STEP3_SYSTEM,
+        STEP3_USER,
+        STEP4_SYSTEM,
+        STEP4_USER,
     )
 
     systems = {1: STEP1_SYSTEM, 2: STEP2_SYSTEM, 3: STEP3_SYSTEM, 4: STEP4_SYSTEM}
-    users   = {1: STEP1_USER,   2: STEP2_USER,   3: STEP3_USER,   4: STEP4_USER}
+    users = {1: STEP1_USER, 2: STEP2_USER, 3: STEP3_USER, 4: STEP4_USER}
 
     # Truncate prior step summaries to keep prompt size manageable
     def _trim(text: str, max_chars: int = 1800) -> str:
@@ -74,16 +73,19 @@ def _run_step(step: int, profile_block: str, results: dict) -> str:
     )
 
     llm = _get_llm()
-    response = llm.invoke([
-        SystemMessage(content=systems[step]),
-        HumanMessage(content=user_msg),
-    ])
+    response = llm.invoke(
+        [
+            SystemMessage(content=systems[step]),
+            HumanMessage(content=user_msg),
+        ]
+    )
     return response.content.strip()
 
 
 # ---------------------------------------------------------------------------
 # Session state helpers
 # ---------------------------------------------------------------------------
+
 
 def _reset():
     for key in ["strategy_step", "strategy_results"]:
@@ -107,8 +109,10 @@ def _advance():
 # UI helpers
 # ---------------------------------------------------------------------------
 
+
 def _progress_bar(current_step: int) -> None:
     from agent.prompts.strategy import STEP_TITLES, STEP_ICONS
+
     cols = st.columns(4)
     for i, col in enumerate(cols, start=1):
         with col:
@@ -122,6 +126,7 @@ def _progress_bar(current_step: int) -> None:
 
 def _render_completed_step(step: int, result: str) -> None:
     from agent.prompts.strategy import STEP_TITLES, STEP_ICONS
+
     title = f"{STEP_ICONS[step]} Krok {step}: {STEP_TITLES[step]}"
     with st.expander(title, expanded=False):
         st.markdown(result)
@@ -145,7 +150,8 @@ def _render_active_step(step: int, profile_block: str) -> None:
 
     if step < 4:
         from agent.prompts.strategy import STEP_TITLES as T, STEP_ICONS as IC
-        if st.button(f"Dalej: {IC[step+1]} {T[step+1]} →", type="primary"):
+
+        if st.button(f"Dalej: {IC[step + 1]} {T[step + 1]} →", type="primary"):
             _advance()
     else:
         st.success("Sesja strategiczna zakończona.")
@@ -198,6 +204,7 @@ with st.sidebar:
 # Disclaimer
 with st.expander("ℹ️ Informacja prawna", expanded=False):
     from agent.prompts.strategy import STRATEGY_DISCLAIMER
+
     st.caption(STRATEGY_DISCLAIMER)
 
 st.divider()

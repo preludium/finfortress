@@ -4,7 +4,19 @@ import re
 import zlib
 
 import simplemma
-from qdrant_client.models import SparseVector
+from qdrant_client.models import Modifier, SparseVector
+
+SPARSE_VECTOR_NAME = "bm25"
+SPARSE_MODIFIER = "IDF"
+SPARSE_INDEX_ENGINE = "Qdrant native sparse index"
+
+
+def qdrant_sparse_modifier(value: str) -> Modifier:
+    modifiers = {"IDF": Modifier.IDF}
+    try:
+        return modifiers[value]
+    except KeyError as exc:
+        raise ValueError(f"unsupported sparse modifier: {value}") from exc
 
 
 def _token_id(token: str) -> int:

@@ -13,23 +13,90 @@ from datetime import date
 # ---------------------------------------------------------------------------
 
 _IKE_IKZE_LIMITS: dict[int, dict] = {
-    2023: {"ike": 20_805.0,  "ikze_default":  8_322.0,   "ikze_self_employed": 12_483.0},
-    2024: {"ike": 23_472.0,  "ikze_default":  9_388.80,  "ikze_self_employed": 14_083.20},
-    2025: {"ike": 26_019.0,  "ikze_default": 10_407.60,  "ikze_self_employed": 15_611.40},
-    2026: {"ike": 28_260.0,  "ikze_default": 11_304.0,   "ikze_self_employed": 16_956.0},
+    2022: {
+        "ike": 17_766.0,
+        "ikze_default": 7_106.40,
+        "ikze_self_employed": 10_659.60,
+        "effective_year": 2022,
+        "source": {
+            "ike": "M.P. 2021 poz. 1062, limit IKE.",
+            "ikze": "M.P. 2021 poz. 1055, limit IKZE.",
+        },
+        "source_url": {
+            "ike": "https://eli.gov.pl/api/acts/MP/2021/1062/text.pdf",
+            "ikze": "https://monitorpolski.gov.pl/M2021000105501.pdf",
+        },
+    },
+    2023: {
+        "ike": 20_805.0,
+        "ikze_default": 8_322.0,
+        "ikze_self_employed": 12_483.0,
+        "effective_year": 2023,
+        "source": {
+            "ike": "M.P. 2022 poz. 1008, limit IKE.",
+            "ikze": "M.P. 2022 poz. 1006, limit IKZE.",
+        },
+        "source_url": {
+            "ike": "https://eli.gov.pl/api/acts/MP/2022/1008/text.pdf",
+            "ikze": "https://monitorpolski.gov.pl/M2022000100601.pdf",
+        },
+    },
+    2024: {
+        "ike": 23_472.0,
+        "ikze_default": 9_388.80,
+        "ikze_self_employed": 14_083.20,
+        "effective_year": 2024,
+        "source": {
+            "ike": "M.P. 2023 poz. 1348, limit IKE.",
+            "ikze": "M.P. 2023 poz. 1339, limit IKZE.",
+        },
+        "source_url": {
+            "ike": "https://eli.gov.pl/api/acts/MP/2023/1348/text.pdf",
+            "ikze": "https://monitorpolski.gov.pl/M2023000133901.pdf",
+        },
+    },
+    2025: {
+        "ike": 26_019.0,
+        "ikze_default": 10_407.60,
+        "ikze_self_employed": 15_611.40,
+        "effective_year": 2025,
+        "source": {
+            "ike": "M.P. 2024 poz. 1053, limit IKE.",
+            "ikze": "M.P. 2024 poz. 1055, limit IKZE.",
+        },
+        "source_url": {
+            "ike": "https://eli.gov.pl/api/acts/MP/2024/1053/text.pdf",
+            "ikze": "https://monitorpolski.gov.pl/M2024000105501.pdf",
+        },
+    },
+    2026: {
+        "ike": 28_260.0,
+        "ikze_default": 11_304.0,
+        "ikze_self_employed": 16_956.0,
+        "effective_year": 2026,
+        "source": {
+            "ike": "M.P. 2025 poz. 1202, limit IKE.",
+            "ikze": "M.P. 2025 poz. 1156, limit IKZE.",
+        },
+        "source_url": {
+            "ike": "https://eli.gov.pl/api/acts/MP/2025/1202/text.pdf",
+            "ikze": "https://monitorpolski.gov.pl/M2025000115601.pdf",
+        },
+    },
 }
 
 BELKA_RATE = 0.19
 
 
 def _limits(year: int | None = None) -> dict:
-    y = year or date.today().year
-    return _IKE_IKZE_LIMITS.get(y, _IKE_IKZE_LIMITS[max(_IKE_IKZE_LIMITS)])
+    y = date.today().year if year is None else year
+    return _IKE_IKZE_LIMITS.get(y, {})
 
 
 # ---------------------------------------------------------------------------
 # 1. IKZE tax shield
 # ---------------------------------------------------------------------------
+
 
 def ikze_tax_shield(
     contribution: float,
@@ -45,7 +112,12 @@ def ikze_tax_shield(
     self_employed — True for JDG (higher IKZE limit applies)
     """
     limits = _limits(year)
-    cap = limits["ikze_self_employed"] if self_employed else limits["ikze_default"]
+    if not limits:
+        return {
+            "note": f"IKZE limit for {year if year is not None else date.today().year} is unsupported; no sourced annual limit is available."
+        }
+    category = "ikze_self_employed" if self_employed else "ikze_default"
+    cap = limits[category]
     effective = min(contribution, cap)
     saving = round(effective * tax_bracket, 2)
     return {
@@ -53,13 +125,20 @@ def ikze_tax_shield(
         "annual_limit": cap,
         "tax_bracket": tax_bracket,
         "tax_saving_pln": saving,
-        "note": f"JDG liniowy {int(tax_bracket*100)}%" if self_employed else f"Skala {int(tax_bracket*100)}%",
+        "effective_year": limits["effective_year"],
+        "limit_category": category,
+        "source": limits["source"]["ikze"],
+        "source_url": limits["source_url"]["ikze"],
+        "note": f"JDG liniowy {int(tax_bracket * 100)}%"
+        if self_employed
+        else f"Skala {int(tax_bracket * 100)}%",
     }
 
 
 # ---------------------------------------------------------------------------
 # 2. IKE / IKZE contribution limits
 # ---------------------------------------------------------------------------
+
 
 def ike_ikze_limits(year: int | None = None, ytd_ike: float = 0.0, ytd_ikze: float = 0.0) -> dict:
     """
@@ -69,7 +148,12 @@ def ike_ikze_limits(year: int | None = None, ytd_ike: float = 0.0, ytd_ikze: flo
     ytd_ikze — contributions made to IKZE so far this year
     """
     limits = _limits(year)
-    y = year or date.today().year
+    y = date.today().year if year is None else year
+    if not limits:
+        return {
+            "year": y,
+            "note": f"IKE/IKZE limits for {y} are unsupported; no sourced annual limits are available.",
+        }
     return {
         "year": y,
         "ike_limit": limits["ike"],
@@ -78,12 +162,16 @@ def ike_ikze_limits(year: int | None = None, ytd_ike: float = 0.0, ytd_ikze: flo
         "ikze_limit_self_employed": limits["ikze_self_employed"],
         "ikze_remaining_default": max(0.0, limits["ikze_default"] - ytd_ikze),
         "ikze_remaining_self_employed": max(0.0, limits["ikze_self_employed"] - ytd_ikze),
+        "effective_year": limits["effective_year"],
+        "sources": limits["source"],
+        "source_urls": limits["source_url"],
     }
 
 
 # ---------------------------------------------------------------------------
 # 3. Belka tax on capital gains
 # ---------------------------------------------------------------------------
+
 
 def belka_tax(
     gain: float,
@@ -92,7 +180,7 @@ def belka_tax(
 ) -> dict:
     """
     19% Belka tax on capital gains.
-    IKE: fully exempt. IKZE: gain exempt, principal taxed as income at withdrawal.
+    IKE: fully exempt. IKZE: this calculator does not model payout or return taxation.
     """
     if in_ike:
         return {
@@ -106,20 +194,21 @@ def belka_tax(
             "gain": gain,
             "tax": 0.0,
             "net_gain": gain,
-            "note": "IKZE — capital gains exempt; full withdrawal taxed as income (PIT at marginal rate)",
+            "note": "IKZE — no Belka tax calculated; payout and early return have different rules and are not modelled here",
         }
     tax = round(gain * BELKA_RATE, 2)
     return {
         "gain": gain,
         "tax": tax,
         "net_gain": round(gain - tax, 2),
-        "note": f"Standard taxable account — Belka {int(BELKA_RATE*100)}% applies",
+        "note": f"Standard taxable account — Belka {int(BELKA_RATE * 100)}% applies",
     }
 
 
 # ---------------------------------------------------------------------------
 # 4. Mortgage overpayment vs investment
 # ---------------------------------------------------------------------------
+
 
 def mortgage_vs_investment(
     loan_balance: float,
@@ -151,8 +240,8 @@ def mortgage_vs_investment(
         "recommendation": recommendation,
         "belka_applied": belka_applies,
         "note": (
-            f"Investing nets {effective_invest*100:.2f}% after Belka vs {loan_rate*100:.2f}% guaranteed by overpayment. "
-            f"Spread: {spread*100:+.2f}%."
+            f"Investing nets {effective_invest * 100:.2f}% after Belka vs {loan_rate * 100:.2f}% guaranteed by overpayment. "
+            f"Spread: {spread * 100:+.2f}%."
         ),
     }
 
@@ -160,6 +249,7 @@ def mortgage_vs_investment(
 # ---------------------------------------------------------------------------
 # 5. Cash allocation across Polish investment options
 # ---------------------------------------------------------------------------
+
 
 def _pln(n: float) -> str:
     """Format PLN amount with space thousands separator (Polish convention)."""
@@ -172,12 +262,13 @@ def cash_allocation(
     ikze_remaining: float | None = None,
     mortgage_rate: float | None = None,
     ikze_tax_bracket: float = 0.19,
-    ikze_self_employed: bool = True,
+    ikze_self_employed: bool | None = None,
     locked_amount: float = 0.0,
     locked_months: int = 0,
     savings_rate: float = 0.05,
     obligacje_rate: float = 0.062,
     etf_expected_return: float = 0.07,
+    year: int | None = None,
 ) -> dict:
     """
     Side-by-side allocation of idle PLN cash across Polish investment options.
@@ -197,7 +288,9 @@ def cash_allocation(
     }
 
     if locked_amount > 0:
-        result["locked"] = f"{_pln(locked_amount)} PLN — hold liquid ({locked_months} months), do not invest"
+        result["locked"] = (
+            f"{_pln(locked_amount)} PLN — hold liquid ({locked_months} months), do not invest"
+        )
 
     if available <= 0:
         result["note"] = "All cash committed to locked expenses — nothing available to invest now."
@@ -210,7 +303,7 @@ def cash_allocation(
     if ike_remaining > 0:
         ike_alloc = min(remaining, ike_remaining)
         result[f"step{step}"] = (
-            f"{_pln(ike_alloc)} PLN → IKE | {etf_expected_return*100:.1f}% net (Belka-free, annual limit)"
+            f"{_pln(ike_alloc)} PLN → IKE | {etf_expected_return * 100:.1f}% net (Belka-free, annual limit)"
         )
         remaining -= ike_alloc
         step += 1
@@ -224,49 +317,81 @@ def cash_allocation(
             if mortgage_rate >= obligacje_net:
                 result[f"step{step}"] = (
                     f"{_pln(remaining)} PLN → mortgage overpayment | "
-                    f"{mortgage_rate*100:.2f}% guaranteed (= loan rate, risk-free)"
+                    f"{mortgage_rate * 100:.2f}% guaranteed (= loan rate, risk-free)"
                 )
             else:
                 result[f"step{step}"] = (
-                    f"{_pln(remaining)} PLN → COI obligacje | {obligacje_net*100:.2f}% net after Belka "
-                    f"(mortgage {mortgage_rate*100:.2f}% is lower)"
+                    f"{_pln(remaining)} PLN → COI obligacje | {obligacje_net * 100:.2f}% net after Belka "
+                    f"(mortgage {mortgage_rate * 100:.2f}% is lower)"
                 )
         elif obligacje_net >= savings_net:
             result[f"step{step}"] = (
-                f"{_pln(remaining)} PLN → COI obligacje | {obligacje_net*100:.2f}% net after Belka"
+                f"{_pln(remaining)} PLN → COI obligacje | {obligacje_net * 100:.2f}% net after Belka"
             )
         else:
             result[f"step{step}"] = (
-                f"{_pln(remaining)} PLN → savings account | {savings_net*100:.2f}% net after Belka"
+                f"{_pln(remaining)} PLN → savings account | {savings_net * 100:.2f}% net after Belka"
             )
 
     # IKZE: separate limit, reported alongside but not deducted from available cash
-    limits = _limits()
+    limits = _limits(year)
     ikze_cap = (
         ikze_remaining
         if ikze_remaining is not None
         else (limits["ikze_self_employed"] if ikze_self_employed else limits["ikze_default"])
+        if limits
+        else None
     )
-    if ikze_cap > 0:
+    if not limits and ikze_remaining is None:
+        result["ikze_limit_note"] = (
+            f"IKZE limit for {year if year is not None else date.today().year} is unsupported; "
+            "no sourced annual limit is available."
+        )
+    elif ikze_remaining is None and ikze_self_employed is None:
+        result["ikze_limit_note"] = (
+            f"IKZE category is unresolved for {year if year is not None else date.today().year}; "
+            f"effective year {limits['effective_year'] if limits else 'unavailable'}; "
+            f"source category required."
+        )
+    elif ikze_cap is not None and ikze_cap > 0:
         ikze_shield = round(ikze_cap * ikze_tax_bracket, 2)
+        supplied_remaining = ikze_remaining is not None
+        limit_label = (
+            "caller-supplied remaining headroom" if supplied_remaining else "official annual limit"
+        )
+        provenance = (
+            "caller-supplied remaining headroom"
+            if supplied_remaining
+            else (
+                f"source: {limits['source']['ikze']}; {limits['source_url']['ikze']}"
+                if limits
+                else "source unavailable"
+            )
+        )
         result["ikze_separate"] = (
-            f"{_pln(ikze_cap)} PLN limit | {_pln(ikze_shield)} PLN/yr tax shield "
-            f"({int(ikze_tax_bracket*100)}% bracket) — separate from above"
+            f"{limit_label} ({_pln(ikze_cap)} PLN) | {_pln(ikze_shield)} PLN/yr tax shield "
+            f"({int(ikze_tax_bracket * 100)}% bracket) — separate from above; "
+            f"year {year if year is not None else date.today().year}, effective year "
+            f"{limits['effective_year'] if limits else 'unavailable'}; {provenance}"
+        )
+    elif ikze_remaining is None:
+        result["ikze_limit_note"] = (
+            f"IKZE limit for {year if year is not None else date.today().year} is unsupported; no sourced annual limit is available."
         )
 
     # After-tax return comparison for all options
     obligacje_net = obligacje_rate * (1 - BELKA_RATE)
     savings_net = savings_rate * (1 - BELKA_RATE)
-    parts = [f"IKE {etf_expected_return*100:.1f}% (no Belka)"]
+    parts = [f"IKE {etf_expected_return * 100:.1f}% (no Belka)"]
     if mortgage_rate is not None:
-        parts.append(f"mortgage {mortgage_rate*100:.2f}% (guaranteed)")
-    parts.append(f"COI {obligacje_net*100:.2f}% (after Belka)")
-    parts.append(f"savings {savings_net*100:.2f}% (after Belka)")
+        parts.append(f"mortgage {mortgage_rate * 100:.2f}% (guaranteed)")
+    parts.append(f"COI {obligacje_net * 100:.2f}% (after Belka)")
+    parts.append(f"savings {savings_net * 100:.2f}% (after Belka)")
     result["after_tax_returns"] = " | ".join(parts)
 
     result["assumptions"] = (
-        f"ETF {etf_expected_return*100:.0f}%/yr, COI {obligacje_rate*100:.1f}%/yr, "
-        f"savings {savings_rate*100:.0f}%/yr — restate in question to override"
+        f"ETF {etf_expected_return * 100:.0f}%/yr, COI {obligacje_rate * 100:.1f}%/yr, "
+        f"savings {savings_rate * 100:.0f}%/yr — restate in question to override"
     )
 
     return result
@@ -275,6 +400,7 @@ def cash_allocation(
 # ---------------------------------------------------------------------------
 # 6. BK2% overpayment — two-phase model
 # ---------------------------------------------------------------------------
+
 
 def bk2_overpayment(
     balance: float,
@@ -427,8 +553,7 @@ def bk2_overpayment(
             f"(2% effective rate — borrower portion only; BGK dopłata shrinks proportionally)"
         ),
         "interest_saved_phase2": (
-            f"{_pln(interest_saved_p2)} PLN "
-            f"(full rate {full_rate_pct:.2f}% after subsidy ends)"
+            f"{_pln(interest_saved_p2)} PLN (full rate {full_rate_pct:.2f}% after subsidy ends)"
         ),
         "interest_saved_total": f"{_pln(interest_saved_total)} PLN",
         "months_shortened": months_shortened,
@@ -462,6 +587,7 @@ def bk2_overpayment(
 # 7. Retirement accumulation projector
 # ---------------------------------------------------------------------------
 
+
 def _fv_constant(pv: float, pmt: float, r: float, n: int) -> float:
     """Future value: lump sum + constant annual end-of-year contributions."""
     if abs(r) < 1e-10:
@@ -482,7 +608,7 @@ def _fv_growing(pv: float, pmt: float, r: float, g: float, n: int) -> float:
 def retirement_projector(
     current_portfolio: float,
     years: int,
-    annual_contribution: float = 28_260.0,
+    annual_contribution: float = 0.0,
     real_return: float = 0.05,
     withdrawal_rate: float = 0.04,
     inflation: float = 0.025,
@@ -498,7 +624,7 @@ def retirement_projector(
 
     current_portfolio  — current invested portfolio value (PLN, IKE + other)
     years              — accumulation horizon (years until retirement)
-    annual_contribution — PLN/year added to portfolio (default: IKE limit 2026)
+    annual_contribution — PLN/year added to portfolio (default: 0; provide a sourced limit explicitly)
     real_return        — annual real return after inflation (default 0.05 = 5%)
     withdrawal_rate    — safe withdrawal rate at retirement (default 0.04 = 4% rule)
     inflation          — assumed annual inflation for nominal conversion (default 0.025)
@@ -516,8 +642,8 @@ def retirement_projector(
     portfolio_real = _fv_constant(current_portfolio, annual_contribution, real_return, years)
     portfolio_nominal = portfolio_real * (1 + inflation) ** years
 
-    annual_income_real    = portfolio_real * withdrawal_rate
-    monthly_income_real   = annual_income_real / 12
+    annual_income_real = portfolio_real * withdrawal_rate
+    monthly_income_real = annual_income_real / 12
 
     # ── IKE limit growing annuity scenario ───────────────────────────────────
     portfolio_ike_growth = _fv_growing(
@@ -534,7 +660,7 @@ def retirement_projector(
     # ── IKZE delay cost (optional) ───────────────────────────────────────────
     ikze_delay_cost: float | None = None
     if ikze_annual > 0 and 0 < ikze_delay_years < years:
-        fv_now     = _fv_constant(0, ikze_annual, real_return, years)
+        fv_now = _fv_constant(0, ikze_annual, real_return, years)
         fv_delayed = _fv_constant(0, ikze_annual, real_return, years - ikze_delay_years)
         ikze_delay_cost = fv_now - fv_delayed
 
@@ -543,16 +669,15 @@ def retirement_projector(
         "horizon_years": years,
         "annual_contribution": f"{_pln(annual_contribution)} PLN/yr",
         "portfolio_real": (
-            f"{_pln(portfolio_real)} PLN "
-            f"(in today's PLN, {real_return*100:.0f}% real return)"
+            f"{_pln(portfolio_real)} PLN (in today's PLN, {real_return * 100:.0f}% real return)"
         ),
         "portfolio_nominal": (
             f"{_pln(portfolio_nominal)} PLN "
-            f"(future PLN, assuming {inflation*100:.1f}%/yr inflation)"
+            f"(future PLN, assuming {inflation * 100:.1f}%/yr inflation)"
         ),
         "annual_income_real": (
             f"{_pln(annual_income_real)} PLN/yr "
-            f"({withdrawal_rate*100:.0f}% withdrawal — today's PLN)"
+            f"({withdrawal_rate * 100:.0f}% withdrawal — today's PLN)"
         ),
         "monthly_income_real": f"{_pln(monthly_income_real)} PLN/mth",
         "sensitivity_3pct": (
@@ -570,7 +695,7 @@ def retirement_projector(
         "ike_limit_growth_scenario": (
             f"{_pln(portfolio_ike_growth)} PLN portfolio → "
             f"{_pln(annual_income_ike_growth)} PLN/yr income "
-            f"(if IKE limit grows {ike_limit_growth*100:.0f}%/yr)"
+            f"(if IKE limit grows {ike_limit_growth * 100:.0f}%/yr)"
         ),
     }
 
@@ -582,8 +707,8 @@ def retirement_projector(
         )
 
     result["assumptions"] = (
-        f"{real_return*100:.0f}% real return, {inflation*100:.1f}% inflation, "
-        f"{withdrawal_rate*100:.0f}% withdrawal rate, "
+        f"{real_return * 100:.0f}% real return, {inflation * 100:.1f}% inflation, "
+        f"{withdrawal_rate * 100:.0f}% withdrawal rate, "
         f"{_pln(annual_contribution)} PLN/yr contribution — restate to override"
     )
 

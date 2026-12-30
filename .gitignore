@@ -14,33 +14,29 @@ build/
 .mypy_cache/
 .ruff_cache/
 
-# Data — never commit scraped content or vector store
+# Local data
 qdrant_data/
 data/raw/*
 data/chunks/*
 data/snapshots/*
 data/transcripts/
+data/open-webui/
+.webui_secret_key
 eval/results/
 memory/
+!/.specify/memory/
 
-# Personal financial profile — contains private data
+# Personal financial profile
 data/user_profile.md
 
-# Personal sources — PDFs and JSON manifests (never commit)
-# Manage with: data/my_sources/pdfs.json, blogs.json, urls.json
-# Templates committed at: data/pdfs.example.json, blogs.example.json, urls.example.json
+# Personal sources
 data/my_sources/*
-data/my_sources/extracted/*
 !data/my_sources/blogs.example.json
 !data/my_sources/pdfs.example.json
 !data/my_sources/urls.example.json
-!data/my_sources/extracted/
 
-# Conversation memory — contains private chat history
-data/memory.sqlite
-data/memory.sqlite-shm
-data/memory.sqlite-wal
-
+# Conversation memory and SQLite sidecars
+data/memory.sqlite*
 
 # Downloaded files
 *.pdf
@@ -54,6 +50,10 @@ data/memory.sqlite-wal
 # IDE
 .idea/
 .vscode/
+.zed/
+.claude/
+.playwright-mcp/
+.specify/feature.json
 *.swp
 
 # OS
@@ -65,3 +65,5 @@ Thumbs.db
 
 # Streamlit
 .streamlit/secrets.toml
+specs/001-finance-demo/
+.specify/memory/

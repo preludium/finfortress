@@ -1,174 +1,108 @@
 # FinFortress
 
-FinFortress is a self-correcting RAG assistant for Polish personal finance.
-It uses indexed Polish sources instead of general LLM knowledge.
+Polish financial figures are date- and category-sensitive. A language model
+can return a confident number without the right publication, date, or scope.
+FinFortress is a local research assistant that retrieves source passages,
+checks evidence, and can abstain when it cannot support an answer.
 
----
+## Synthetic demo
 
-## The problem
-
-Generic LLMs give unreliable answers to Polish financial questions.
-They do not have reliable data for current IKE/IKZE contribution limits, WIBOR/WIRON rates, Belka tax rules, or BGK housing programs.
-They can give specific answers that are not correct.
-This information is Poland-specific.
-It changes each year.
-LLM training data contains little of this information.
-
-FinFortress builds answers from indexed Polish sources.
-The source list includes KNF, NBP, podatki.gov.pl, inwestomat.eu, and marciniwuc.com.
-A grader LLM scores each retrieved chunk for relevance.
-A low score triggers a query rewrite.
-
-The system retrieves data again with the rewritten query.
-The system fetches current rates for each query.
-The system never indexes current rates.
-
----
-
-## System operation
-
-```
-Question
-   │
-   ▼
-┌──────────┐
-│ Classify │  → query_type (factual | calculation | comparison | advice)
-└──────────┘    needs_live_data flag
-   │
-   ▼
-┌────────────┐
-│ Fetch live │  → calls NBP API or obligacje scraper when needed
-└────────────┘
-   │
-   ▼
-┌──────────┐
-│ Retrieve │  → dense (e5-large / Qdrant) + sparse (Qdrant native), merged with RRF
-└──────────┘    returns top-6 chunks
-   │
-   ▼
-┌──────────┐
-│  Grade   │  → scores each chunk 0–1 for relevance, detects stale docs
-└──────────┘
-   │
-   ├── avg_grade ≥ 0.6 ─────────────────────────────────┐
-   │                                                     ▼
-   ├── needs_rewrite, rewrite_count < 2 ──► Rewrite ──► Retrieve (loop)
-   │
-   └── give_up (max rewrites exhausted, grade still low)
-          │                                              │
-          ▼                                              ▼
-      ┌──────────┐                                ┌──────────┐
-      │ Fallback │                                │ Generate │
-      └──────────┘                                └──────────┘
-      transparent no-answer +                     answer + citations +
-      source suggestions                          confidence + disclaimer
-```
-
-The graph uses LangGraph.
-The design decisions and reasons are in [`docs/architecture.md`](docs/architecture.md).
-
----
-
-## Stack
-
-| Layer               | Default (local)                                 | Alternative (cloud) |
-| ------------------- | ----------------------------------------------- | ------------------- |
-| Generator LLM       | `gemma-4-26B-A4B` via oMLX (MLX, Apple Silicon) | OpenAI GPT-4o       |
-| Grader LLM          | `gemma-4-E4B` via oMLX (MLX, Apple Silicon)     | OpenAI GPT-4o-mini  |
-| Embeddings          | `intfloat/multilingual-e5-large` (local)        | None                |
-| Vector store        | Qdrant (Docker)                                 | Qdrant Cloud        |
-| Keyword search      | Sparse vectors in Qdrant (Modifier.IDF)         | None                |
-| Retrieval fusion    | Reciprocal Rank Fusion                          | None                |
-| Agent orchestration | LangGraph                                       | None                |
-| API                 | FastAPI + SSE streaming                         | None                |
-| Demo UI             | Streamlit                                       | Streamlit Cloud     |
-
-The default setup operates entirely on Apple Silicon.
-The recommended system has 48 GB of unified memory.
-Setup details are in [`docs/local-llm-setup.md`](docs/local-llm-setup.md).
-
----
-
-## Personalized answers
-
-FinFortress answers general Polish finance questions by default.
-A personal profile adds the financial context of the user to each answer.
-The user provides the profile once.
+Install Git, `uv` and `just`. The first install downloads dependencies.
+After that, the demo runs with fixed synthetic data and requires no model
+server, source corpus or external network access.
 
 ```bash
-cp data/user_profile.example.md data/user_profile.md
-# describe your financial situation, then restart the app
+git clone https://github.com/preludium/finfortress.git
+cd finfortress
+just install
+just demo
 ```
 
-Setup details are in the [**Personal profile**](docs/getting-started.md#set-up-your-personal-profile) section.
+## What it does
 
----
+For trusted local use, FinFortress can ingest documents you choose, retrieve
+and rerank passages, grade evidence, and produce cited answers or scoped
+fallbacks. Selected live rates are fetched at query time; supported arithmetic
+runs in Python. It does not ship a real source corpus. Review the source and
+access terms before indexing anything.
 
-## Data sources
+## Runtime flow
 
-| Source                    | Type           | Topics                                        |
-| ------------------------- | -------------- | --------------------------------------------- |
-| inwestomat.eu             | Blog HTML      | ETFs, IKE/IKZE, Belka tax, passive investing  |
-| marciniwuc.com            | Blog HTML      | Mortgages, retirement planning, budgeting     |
-| KNF / inwestoredukacja.pl | Gov HTML + PDF | IKE/IKZE rules, PPK, fund regulation          |
-| podatki.gov.pl            | PDF            | PIT filing, capital gains (PIT-38), Belka tax |
-| isap.sejm.gov.pl          | Legal text     | Ustawa o PIT, IKE/IKZE, obligacjach           |
-| obligacjeskarbowe.pl      | HTML           | Bond product descriptions, purchase guide     |
-| uokik.gov.pl              | Gov HTML       | Mortgage consumer rights, RRSO                |
-| bgk.pl                    | PDF            | Government housing programs                   |
-| nbp.pl                    | HTML reports   | WIBOR/WIRON transition, inflation reports     |
+```mermaid
+flowchart TD
+    U[User] --> UI[Open WebUI or API]
+    UI --> G[LangGraph workflow]
+    G --> C{Classify}
+    C -->|Clarify| Q[Ask for details]
+    C -->|Profile update| P[Suggest profile update]
+    C -->|Other request| L[Fetch selected live data]
+    L --> F[Select and run supported calculation]
+    F --> E[Add required evidence]
+    E --> R[Retrieve indexed passages]
+    R --> RR[Rerank passages]
+    RR --> GR[Grade relevance and freshness]
+    GR -->|Required facts complete or sufficient context| A[Generate cited answer]
+    GR -->|Live data or calculation available| A
+    GR -->|Required evidence missing or conflicting| AB[Scoped abstention]
+    GR -->|Weak evidence and retries left| RW[Rewrite search query]
+    RW --> R
+    GR -->|Insufficient evidence| FB[Scoped fallback]
+```
 
-The system fetches current WIBOR/WIRON, NBP reference rate, and bond rates for each query.
-The system never indexes these rates.
-Full source details are in [`docs/data-sources.md`](docs/data-sources.md).
+The graph can use live evidence and retrieval in the same request. Retrieval
+uses dense and sparse candidates, reranking, and relevance/freshness grading.
+Required facts can receive an additional evidence check. The user question is
+not replaced by a rewritten search query.
 
----
+## Engineering decisions
 
-## Quick start
+- **Evidence is explicit:** financial facts carry source identity and effective
+  dates; missing or inconsistent required evidence can lead to abstention.
+- **Arithmetic is deterministic:** the model selects a supported calculation
+  and extracts inputs; Python performs the arithmetic.
+- **Live observations stay live:** selected rates and prices are fetched at
+  query time, not mixed into the indexed corpus.
+- **Local-first, not offline-by-default:** model endpoints and data services
+  can make network requests. The synthetic demo separately blocks non-loopback
+  access and private profile access.
+- **Dense retrieval remains the baseline:** the small paired pilot found no
+  hybrid retrieval gain; see the denominator and limits below.
 
-Enter the commands in this order to start FinFortress.
+Further rationale is in [design decisions](docs/decisions/README.md).
+
+## Evaluation snapshot
 
 ```bash
-git clone https://github.com/preludium/finfortress && cd finfortress
-uv sync
-cp .env.example .env          # fill in OPENAI_API_KEY or oMLX config
-docker compose up -d          # start Qdrant
-# drop PDFs in data/my_sources/, add blog URLs to data/my_sources/blogs.json
-just ingest-sources           # extract, scrape, embed (~30–90 min first run)
-streamlit run app/streamlit_app.py
+just check           # Lint and offline tests
+just eval-replay     # Replay synthetic scenarios without a model server
+just eval-retrieval  # Compare dense and hybrid search with pinned embedding weights
 ```
 
-The full setup is in [`docs/getting-started.md`](docs/getting-started.md).
-That document covers oMLX configuration and smoke tests.
+The recorded paired retrieval pilot was valid for 12/12 synthetic cases per
+arm. On the 7 cases with relevant documents, dense and hybrid both scored
+Recall@5 **1.0000** and MRR@5 **0.9286**; paired outcomes were 0 wins, 7 ties,
+0 losses. Five cases were tool/refusal cases without a labeled relevant
+document and were excluded from ranking metrics. This small synthetic pilot
+does not establish general retrieval quality; latency, cost, and reranker
+comparisons were not measured.
 
----
+Offline replay passed twice with no pilot or adversarial findings; its
+negative control failed with the expected unsupported-amount finding.
+Synthetic compatibility checks passed for the configured model roles in the
+recorded single-pass runs. These are replay and interface-compatibility
+results, not real-data accuracy or model-quality evidence. Details and
+limitations: [evaluation report](eval/report.md).
 
-## Planned improvements
+## Trusted local setup
 
-The project has these planned improvements:
+For the full application, install Git, `uv`, `just`, Docker Compose, and an
+OpenAI-compatible chat server. Follow
+[Getting started](docs/getting-started.md) to configure the endpoint, start
+Qdrant, add a source, and run the API and supported Open WebUI interface.
+Review [Architecture](docs/architecture.md), [model setup](docs/models.md),
+and [financial calculations](docs/financial-calculations.md) before use.
 
-- [ ] [A golden dataset for Polish finance](https://github.com/preludium/finfortress/issues/29)
-- [ ] Reproducible RAG evaluation
-- [ ] Baseline metric results
-- [ ] Regression evaluation in CI
-
----
-
-## Documentation
-
-| Document                                                       | Content                                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [`docs/getting-started.md`](docs/getting-started.md)           | Installation, configuration, personal profile setup, ingestion, smoke testing         |
-| [`docs/architecture.md`](docs/architecture.md)                 | Design decisions and reasons for retrieval, grading, embeddings, and the vector store |
-| [`docs/api.md`](docs/api.md)                                   | API reference: POST /query, POST /query/stream (SSE), GET /health                     |
-| [`docs/configuration.md`](docs/configuration.md)               | All environment variables with defaults                                               |
-| [`docs/data-sources.md`](docs/data-sources.md)                 | Each source, its type, topics, trust hierarchy, and exclusions                        |
-| [`docs/local-llm-setup.md`](docs/local-llm-setup.md)           | oMLX setup and model recommendations by RAM                                           |
-| [`docs/implementation-notes.md`](docs/implementation-notes.md) | Practical details about e5 prefixes, the Qdrant volume, and grader JSON parsing       |
-| [`docs/evaluation.md`](docs/evaluation.md)                     | Planned RAG evaluation, target metrics, and golden dataset design                     |
-
----
-
-## License
-
-MIT
+The API has no login; keep it bound to loopback on a trusted machine. A remote
+model endpoint can receive prompts and enabled profile context. Keep profiles,
+conversations, credentials, source files, logs, and vector-store data private.
+FinFortress is a research tool, not financial, tax, or legal advice.

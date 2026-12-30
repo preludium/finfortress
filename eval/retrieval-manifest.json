@@ -1,0 +1,97 @@
+{
+  "manifest_id": "finance-demo-retrieval-owner-approved-2026-12-29-v2",
+  "revision": "retrieval-fixtures-2026-12-29-r2",
+  "created_at": "2026-12-29T12:00:00Z",
+  "review_status": "labels_approved_blocked_on_model_revisions",
+  "label_version": "owner-approved-2026-12-29-v1",
+  "synthetic_only": true,
+  "clock": {
+    "as_of": "2026-12-28",
+    "timezone": "Europe/Warsaw",
+    "source": "eval/README.md: Clock and freshness; fixtures declare as_of explicitly."
+  },
+  "corpus": {
+    "path": "corpus.jsonl",
+    "count": 11,
+    "sha256": "d16b943fa6d9a9beabbe0677aaf8ce14c729d332de64b20d57b5647bb9e763e1",
+    "content_hash_convention": "Each corpus document has content_sha256: lowercase SHA-256 of UTF-8 bytes of its content field only."
+  },
+  "pilot_cases": {
+    "path": "retrieval-cases.jsonl",
+    "count": 12,
+    "sha256": "756ed3bd93da9fd94aeab59b99718a5cdcf48bde50690fe50a56cb11626022ab",
+    "groups": {
+      "exact_symbol_identifier": 3,
+      "polish_paraphrase": 3,
+      "tool_required": 3,
+      "insufficient_evidence": 3
+    }
+  },
+  "retrieval_and_index_config": {
+    "embedding": {
+      "model": "intfloat/multilingual-e5-large",
+      "query_prefix": "query: ",
+      "passage_prefix": "passage: ",
+      "normalize_embeddings": true,
+      "dimension": 1024,
+      "vector_distance": "cosine",
+      "source": "ingest/utils/embeddings.py"
+    },
+    "sparse": {
+      "engine": "Qdrant native sparse index",
+      "name": "bm25",
+      "modifier": "IDF",
+      "source": "ingest/embed_and_store.py; ingest/utils/sparse_vectorizer.py"
+    },
+    "candidate_top_k": {
+      "dense": 12,
+      "sparse": 12
+    },
+    "fusion": {
+      "method": "weighted reciprocal rank fusion",
+      "dense_weight": 0.6,
+      "sparse_weight": 0.4,
+      "k": 60,
+      "fused_top_k": 12
+    },
+    "reranker": {
+      "model": "BAAI/bge-reranker-v2-m3",
+      "top_k": 6,
+      "included_separately_from_retrieval_fusion": true,
+      "source": "agent/nodes/rerank.py"
+    },
+    "source": "agent/nodes/retrieve.py"
+  },
+  "model_revisions": {
+    "status": "resolved",
+    "models": {
+      "embedding": "3d7cfbdacd47fdda877c5cd8a79fbcc4f2a574f3",
+      "reranker": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+    },
+    "model_ids": {
+      "embedding": "intfloat/multilingual-e5-large",
+      "reranker": "BAAI/bge-reranker-v2-m3"
+    },
+    "source": "Locally cached Hugging Face snapshots; each local refs/main points to the recorded commit. Owner approved these exact revisions on 2026-12-29."
+  },
+  "advice_allowlist": {
+    "domains": [
+      "advice-fixture.invalid"
+    ],
+    "note": "Synthetic-only benchmark fixture domain. All allowed content is original fictional CC0-1.0 material; it was not copied from ignored blogs or private source data."
+  },
+  "approval_gate": {
+    "required_before_first_retrieval_run": true,
+    "required_before_tuning": true,
+    "required_before_scoring": true,
+    "review_decisions_required": [],
+    "scoring_enabled": true,
+    "labels_status": "approved",
+    "note": "Labels, synthetic advice allowlist, and immutable model revisions are owner-approved."
+  },
+  "run_ready": true,
+  "owner_approval": {
+    "date": "2026-12-29",
+    "scope": "All 12 retrieval case labels, synthetic-only corpus and advice allowlist advice-fixture.invalid, and the locally cached immutable E5/BGE model revisions."
+  }
+}

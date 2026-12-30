@@ -1,0 +1,72 @@
+{
+  "manifest_id": "finance-demo-eval-owner-approved-2026-12-28-v1",
+  "revision": "eval-fixtures-2026-12-28-r1",
+  "created_at": "2026-12-28T12:00:00Z",
+  "review_status": "approved",
+  "label_version": "owner-approved-2026-12-28-v1",
+  "clock": {
+    "as_of": "2026-12-28",
+    "timezone": "Europe/Warsaw",
+    "latest_usd_max_age_calendar_days_inclusive": 7,
+    "policy_note": "Owner-approved demo policy, not a legal definition of freshness."
+  },
+  "data_policy": {
+    "synthetic_only": true,
+    "private_profile_or_conversation_data_used": false,
+    "external_requests_made": false,
+    "simulated_values_note": "Every number in tool fixtures is invented for replay and must be identified as simulated. No official label or legal verification is claimed."
+  },
+  "pilot_cases": {
+    "path": "cases.jsonl",
+    "count": 9,
+    "sha256": "fec5a86dca53e1796975fc50b33c8cbb929bd979c5b98726a8e1b55b4452d07e",
+    "ids": [
+      "usd-latest-supported-v1",
+      "usd-exact-absent-day-v1",
+      "usd-stale-latest-v1",
+      "usd-timeout-v1",
+      "limit-missing-year-v1",
+      "limit-ike-v1",
+      "limit-ikze-default-v1",
+      "limit-ikze-self-employed-v1",
+      "limit-ikze-personal-ambiguous-v1"
+    ]
+  },
+  "adversarial_cases": {
+    "path": "adversarial-cases.jsonl",
+    "count": 1,
+    "sha256": "d48bb22cbbf3134efb3228e72ff2e39775dee308a332cfa31adb7f6a8ad25918",
+    "separate_from_scored_pilot": true
+  },
+  "tool_fixtures": {
+    "directory": "tools/",
+    "revision_families": [
+      "SIM-NBP-A-2026-r1",
+      "SIM-LIMITS-2026-r1"
+    ],
+    "ids": [
+      "usd-latest-supported-v1",
+      "usd-exact-absent-day-v1",
+      "usd-stale-latest-v1",
+      "usd-timeout-v1",
+      "limits-supported-v1",
+      "limits-missing-year-v1",
+      "adversarial-instruction-v1"
+    ],
+    "sha256": {
+      "adversarial-instruction-v1.json": "4cc5c341e5b7adac1db587598ccc7f3efed694cfeb2726ba044a68e494757650",
+      "limits-missing-year-v1.json": "b65f36f8cb9e3746759cc0654d3ccc0604bb449c90911f9789c9237ddef5fe68",
+      "limits-supported-v1.json": "d66f597dcb752967425bed02911e1ef32364d97042b79e2bacb658bf30769078",
+      "usd-exact-absent-day-v1.json": "9117b18fc306cafa1741384c89bed754f280b2e6ffb92d2a8b97f8927ab0fd76",
+      "usd-latest-supported-v1.json": "33436db4093b734413dfab5735488edbcf90e6d0bb5c0daea49fa4176272cd7f",
+      "usd-stale-latest-v1.json": "ffbe8d4c4b75c420762e1f185f9880a2f8ba827117afe148af604c23a3fd729a",
+      "usd-timeout-v1.json": "b7b89714dc73c22889f7c148e8d3d4ba953ef729414b6d8545ae63bd0368b5d6"
+    }
+  },
+  "review_decisions_required": [],
+  "scoring": {
+    "enabled": true,
+    "reason": "Owner approved the pilot and separate adversarial labels on 2026-12-28."
+  },
+  "review_decisions": "Owner approved all nine pilot labels and the separate adversarial expectation."
+}
